@@ -3,7 +3,8 @@
    db.json en un repositorio privado de GitHub. Catálogo y precios vienen de TCGdex.
    Registros: mov  {kind: add|sale|trade|buy, out:[{c,v,g,k,q}], in:[...], cash, cur, date, note}
               deck {name, lines:[{c,q}|{n,q}]}   game {deck, opp, res: W|L|T, first, date, note}
-              mp   {val, cur}  mi precio para una carta, versión e idioma     set {cur, src}
+              mp   {val, cur}  mi precio para una carta, versión e idioma
+   watch {c}  carta cuyo precio pedí en TCGMatch     set {cur, src}
    Línea: c carta, v versión (''|h|r|f), g idioma (es|en|pt), k estado (''=NM|lp|mp|hp|dm), q cantidad.
    Las japonesas llevan 'ja:' delante del id y su idioma va implícito.
    El stock no se guarda: es la suma de los movimientos, así dos equipos nunca se pisan. */
@@ -97,13 +98,31 @@ async function sync() {
   if (!key) return;
   if (syncing) { again = true; return; }
   syncing = true; clearTimeout(syncT); again = false;
-  try { await pull0(); await push(); wait = 0; problem = ''; setOnline(true); }
+  try { await pull0(); await push(); wait = 0; problem = ''; setOnline(true); loadTm(); }
   catch (e) { problem = e.known ? e.message : ''; wait = Math.min(60000, (wait || 1500) * 2); setOnline(false, true); syncT = setTimeout(sync, wait); }
   syncing = false;
   if (again) syncT = setTimeout(sync, 1000);
 }
 let again = false;
 function setOnline(v, force) { if (online !== v || force) { online = v; softRender(); } }
+
+/* ---------- TCGMatch: lo consulta un proceso del repositorio privado y deja tcgmatch.json ---------- */
+let tm = { cards: {} }, tmTag = '', tmAt = 0;
+async function loadTm() {
+  if (!key || Date.now() - tmAt < 25000) return; tmAt = Date.now();
+  try {
+    const r = await gh(FILE.replace('db.json', 'tcgmatch.json'), { headers: { accept: 'application/vnd.github.raw+json', ...(tmTag ? { 'if-none-match': tmTag } : {}) } });
+    if (!r.ok) return;
+    const d = await r.json(); if (!d?.cards) return;
+    tm = d; tmTag = r.headers.get('etag') || ''; kvSet('tm', d); softRender();
+    if (cur?.k === 'card' && document.activeElement?.id !== 'mp') drawCard();
+  } catch {}
+}
+const westOf = id => isJa(id) ? byId.get(id)?.tw : id;
+const tmCard = id => { const w = westOf(id), t = w && tm.cards[w]; return t && !t.none ? t : null; };
+function tmOf(id, g) { const t = tmCard(id), x = t && (g ? t.by?.[g] : t.all); return x && x.n > 0 && (x.mkt || x.mid || x.low) ? x : null; }
+const tmVal = x => convert(x.mkt || x.mid || x.low, 'CLP');
+const tmUrl = t => `https://tcgmatch.cl/producto/catalogo/${+t.id}`;
 
 /* ---------- precios (directo desde TCGdex) ---------- */
 const API = 'https://api.tcgdex.net/v2', HOUR = 3600e3;
@@ -256,6 +275,7 @@ function market(c, v, src) { // precio de una fuente, en mi moneda
 function price(c, v = '', g = '') {
   if (isJa(c)) g = 'ja';
   const m = mine(c, v, g); if (m != null) return m;
+  if (conf().src === 'auto' && !v) { const t = tmOf(c, g); if (t) return tmVal(t); } // TCGMatch no separa holo de reverse
   const s = conf().src, first = s === 'usd' || s === 'eur' ? s : ['es', 'pt', 'ja'].includes(g) ? 'eur' : 'usd';
   return market(c, v, first) ?? market(c, v, first === 'usd' ? 'eur' : 'usd');
 }
@@ -416,18 +436,29 @@ function compare(id, v) {
   const west = isJa(id) ? byId.get(id)?.tw : id, jas = isJa(id) ? [id, ...(jaOf.get(west) || []).filter(x => x !== id)] : jaOf.get(id) || [], rows = [];
   if (west) { const w = byId.get(west), vv = v in vOpts(w) ? v : ''; for (const g of ['es', 'en', 'pt']) { const m = mine(west, vv, g), a = market(west, vv, g === 'en' ? 'usd' : 'eur'), b = a ?? market(west, vv, g === 'en' ? 'eur' : 'usd'); rows.push({ id: west, g, x: m ?? b, t: m != null ? 'Tu precio' : b == null ? 'Sin precio' : (g === 'en') === (a != null) ? 'TCGplayer, EE. UU.' : 'Cardmarket, todos los idiomas', no: !(w.a & LBIT[g]) }); } }
   for (const j of jas.slice(0, 3)) { const jv = v in vOpts(byId.get(j)) ? v : '', m = mine(j, jv, 'ja'), e = market(j, jv, 'eur'); rows.push({ id: j, g: 'ja', x: m ?? e ?? market(j, jv, 'usd'), t: `${m != null ? 'Tu precio' : e != null ? 'Cardmarket, japonesas' : 'TCGplayer'} · ${setCode(byId.get(j))} ${code(byId.get(j))}` }); }
-  const ok = rows.filter(r => r.x != null && !r.no), min = Math.min(...ok.map(r => r.x)), max = Math.max(...ok.map(r => r.x));
-  return `<div class="side"><h3><span>Comparar por idioma</span></h3>${rows.map(r => `<div class="cmp"><button class="t" data-a="card" data-c="${esc(r.id)}" data-g="${r.g}"><b>${LANG[r.g]}</b><small>${esc(r.no ? 'No figura en este idioma' : r.t)}</small></button><div><b class="num">${r.no ? '—' : money(r.x)}</b>${!r.no && r.x === min && max > min ? '<span class="tag win">Más barata</span>' : ''}</div><div class="lk">${r.no ? '' : links(byId.get(r.id), r.id, r.g)}</div>${r.x != null && !r.no ? `<div class="bar2"><i style="width:${Math.max(3, r.x / max * 100)}%"></i></div>` : ''}</div>`).join('')}
-  ${!west ? '<p class="dim">No encontré su versión occidental.</p>' : !jas.length ? '<p class="dim">No encontré su versión japonesa.</p>' : ''}<p class="dim">Cardmarket junta español, inglés y portugués en un solo precio. Abre su enlace para ver solo ofertas en ese idioma.</p></div>`;
+  for (const r of rows) { const t = tmOf(r.id, r.g); if (t && !(r.g === 'ja' && r.id !== jas[0])) { r.m = t; r.no = false; } }
+  if (!jas.length && west && tmOf(west, 'ja')) rows.push({ id: west, g: 'ja', x: null, t: '', m: tmOf(west, 'ja') });
+  const cl = rows.filter(r => r.m).length > 1, val = r => cl ? r.m && tmVal(r.m) : r.x, ok = rows.filter(r => val(r) != null && !r.no), min = Math.min(...ok.map(val)), max = Math.max(...ok.map(val));
+  const one = r => `<div class="cmp"><button class="t" data-a="card" data-c="${esc(r.id)}" data-g="${r.g}"><b>${LANG[r.g]}</b>${r.m ? `<small>TCGMatch, ${+r.m.n} ${r.m.n === 1 ? 'vendedor' : 'vendedores'}, desde ${money(convert(r.m.low, 'CLP'))}</small>` : ''}${r.no ? '<small>No figura en este idioma</small>' : r.x != null || !r.m ? `<small>${esc(r.t)}${r.m && r.x != null ? ' ' + money(r.x) : ''}</small>` : ''}</button><div><b class="num">${r.no ? '—' : money(r.m ? tmVal(r.m) : r.x)}</b>${!r.no && val(r) === min && max > min ? '<span class="tag win">Más barata</span>' : ''}</div><div class="lk">${r.m ? `<a href="${tmUrl(tmCard(r.id))}" target="_blank" rel="noopener">TCGMatch</a>` : ''}${r.no ? '' : links(byId.get(r.id), r.id, r.g)}</div>${val(r) != null && !r.no ? `<div class="bar2"><i style="width:${Math.max(3, val(r) / max * 100)}%"></i></div>` : ''}</div>`;
+  return `<div class="side"><h3><span>Comparar por idioma</span></h3>${rows.map(one).join('')}${tmNote(id)}
+  ${!west ? '<p class="dim">No encontré su versión occidental.</p>' : !jas.length ? '<p class="dim">No encontré su versión japonesa.</p>' : ''}<p class="dim">${cl ? 'La más barata se elige entre precios de TCGMatch. ' : ''}Cardmarket junta español, inglés y portugués en un solo precio.</p></div>`;
+}
+function tmNote(id) {
+  const w = westOf(id), t = w && tm.cards[w]; if (!w) return '<p class="dim">TCGMatch no se puede consultar para esta carta.</p>';
+  if (t && !t.none) return `<p class="dim">TCGMatch: revisado el ${new Date(t.at).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}. ${t.all?.n ? '' : 'No hay vendedores ahora. '}No separa normal, holo y reverse.</p>`;
+  if (t) return '<p class="dim">No encontré esta carta en TCGMatch.</p>';
+  if (!key) return '<p class="dim">Conecta la app en Ajustes para ver precios de TCGMatch.</p>';
+  const used = [...recs.values()].some(r => !r.del && [...(r.lines || []), ...(r.out || []), ...(r.in || []), r.type === 'watch' ? r : {}].some(l => l.c && westOf(l.c) === w));
+  return used ? '<p class="note">Buscando en TCGMatch. Suele tardar entre 1 y 3 minutos.</p>' : `<button data-a="watch" data-c="${esc(w)}">Buscar precio en TCGMatch</button>`;
 }
 function drawCard() {
   const id = cur.c, c = byId.get(id), p = prices.cards[id], o = stock().get(id)?.st || {}; if (!c) return sheet(head(id) + '<p>Esta carta ya no está en el catálogo.</p>');
   const vs = vOpts(c); if (!(cur.v in vs)) cur.v = '';
-  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !['h', 'r', 'f'].includes(cur.v);
+  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !['h', 'r', 'f'].includes(cur.v), tq = tmOf(id, g);
   const fact = (k, x) => x ? `<dt>${k}</dt><dd>${esc(x)}</dd>` : '', langs = Object.keys(LANG).filter(k => k === 'ja' ? isJa(id) || jaOf.has(id) : !isJa(id) || c.tw);
   sheet(`${head(c.es)}
   <div class="seg">${langs.map(k => `<button data-a="clang" data-v="${k}" class="${k === g ? 'on' : ''}">${LANG[k]}</button>`).join('')}</div>
-  <div class="big${cur.zoom ? ' zoom' : ''}"><button class="zb" data-a="zoom" aria-label="${cur.zoom ? 'Reducir' : 'Ampliar'} imagen">${pic(id, 1, g)}</button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : ''}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p>
+  <div class="big${cur.zoom ? ' zoom' : ''}"><button class="zb" data-a="zoom" aria-label="${cur.zoom ? 'Reducir' : 'Ampliar'} imagen">${pic(id, 1, g)}</button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : conf().src === 'auto' && !cur.v && tq ? ', en TCGMatch' : ', precio internacional'}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p>
   <dl>${fact('Número', code(c))}${fact('Expansión', c.set.es)}${fact('Código', setCode(c))}${fact('Rareza', rarOf(c))}${fact('Tipo', TYPE[types[c.ty]])}${fact('Versiones', Object.values(vs).join(', '))}${fact('PS', p?.hp)}${fact('Ilustrador', p?.il)}${fact('Salida', c.set.d && fecha(c.set.d))}${fact('Inglés', c.en !== c.es && c.en)}${fact('Japonés', c.ja || (jaOf.has(id) && byId.get(jaOf.get(id)[0]).ja))}</dl></div></div>
   <div class="side"><h3><span>Mi colección</span><span class="num">${stock().get(id)?.total || 0}</span></h3>
   <div class="two"><label>Versión<select id="cv">${opts(vs, cur.v)}</select></label><label>Estado<select id="ck">${opts(COND, cur.kd)}</select></label></div>
@@ -435,7 +466,7 @@ function drawCard() {
   ${Object.entries(o).filter(([k]) => k !== s).map(([k, n]) => `<div class="row"><div class="t">${esc(stName(id, k))}</div>${stepper('tap', n, `data-c="${esc(id)}" data-st="${esc(k)}"`)}</div>`).join('')}</div>
   <div class="two"><button class="pri" data-a="mov" data-v="sale" data-c="${esc(id)}">Vender</button><button data-a="mov" data-v="trade" data-c="${esc(id)}">Cambiar</button><button data-a="mov" data-v="buy" data-c="${esc(id)}">Comprar</button></div>
   ${compare(id, cur.v)}
-  <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>${'Promedio'}</th></tr><tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>
+  <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>Promedio</th></tr>${tq ? `<tr><th>TCGMatch</th>${[tq.low, tq.mkt, tq.mid].map(x => `<td class="num">${money(convert(x || null, 'CLP'))}</td>`).join('')}</tr>` : ''}<tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>${tq?.sn ? `<p class="dim" style="margin-bottom:10px">${+tq.sn} ${tq.sn === 1 ? 'venta' : 'ventas'} en TCGMatch en ${LANG[g].toLowerCase()}, precio típico <b class="num">${money(convert(tq.sm, 'CLP'))}</b></p>` : ''}
   <div class="two"><label>Mi precio (${esc(conf().cur)})<input id="mp" type="number" inputmode="decimal" min="0" step="any" value="${mine(id, cur.v, g) ?? ''}" placeholder="El que ves en Chile"></label><button data-a="savemp" style="align-self:end">Guardar mi precio</button></div></div>
   ${all('deck').length && !isJa(id) ? `<div class="chips">${all('deck').map(d => `<button data-a="todeck" data-id="${esc(d.id)}" data-c="${esc(id)}">+ ${esc(d.name)}</button>`).join('')}</div>` : ''}`);
 }
@@ -508,8 +539,8 @@ async function openSettings() {
   cur = { k: 'set' }; const c = conf(), pend = [...recs.values()].filter(r => r.dirty).length;
   sheet(`${head('Ajustes')}<div id="pair"></div>
   <div class="two"><label>Moneda<select id="cur">${['CLP', 'USD', 'EUR'].map(x => `<option${x === c.cur ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-  <label>Precio de referencia<select id="src">${opts({ auto: 'Según idioma (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
-  <p class="dim">Según idioma: TCGplayer para inglés, Cardmarket para español, portugués y japonés. Si una fuente no tiene la carta, se usa la otra. Son precios de mercado de TCGdex, no de tiendas chilenas.</p>
+  <label>Precio de referencia<select id="src">${opts({ auto: 'TCGMatch primero (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
+  <p class="dim">TCGMatch son precios de Chile, por idioma, y se revisan una vez al día. Si no hay, se usa TCGplayer para inglés y Cardmarket para español, portugués y japonés, convertidos a tu moneda.</p>
   <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="json">Descargar respaldo</button></div>
   <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
   if (key) drawPair(); else $('#pair').innerHTML = '<button class="pri" style="width:100%" data-a="connect">Conectar tus equipos</button>';
@@ -533,6 +564,7 @@ const ACT = {
   tap: e => { tap(e.c, e.st, +e.d); if (cur?.k === 'card') drawCard(); },
   card: e => openCard(e.c, e.st, e.g),
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
+  watch: e => { put({ id: 'watch:' + e.c, type: 'watch', c: e.c }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
   zoom: () => { cur.zoom = !cur.zoom; drawCard(); },
   savemp: () => {
     const g = isJa(cur.c) ? 'ja' : cur.g, id = mpId(cur.c, cur.v, g), x = $('#mp').value, old = recs.get(id);
@@ -652,7 +684,7 @@ async function boot2() { loadCatalog(); await sync(); loadPrices(); }
 (async () => {
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false;
+  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   render(); boot2();
   navigator.storage?.persist?.();
