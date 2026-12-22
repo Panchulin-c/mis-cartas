@@ -1,7 +1,7 @@
 """Agrega a docs/huellas.* la huella visual de las cartas nuevas del catálogo (la usa docs/escaner.js).
 La base (promedio y proyección, docs/huellas-base.bin) es fija: se calculó una vez con unas 25.000 cartas.
 También anota en docs/imagenes.json qué cartas sin imagen en TCGdex tienen foto en TCGplayer.
-Medido con fotos simuladas (giro, reflejo, desenfoque): 96% acierta la carta. Aciertos con puntaje > .55 y ventaja > .05."""
+Medido con fotos simuladas (giro, reflejo, desenfoque): 83 a 91% reconoce la carta y 0 a 1% la confunde, según qué tan bien puesta esté. Aciertos con puntaje > .6 y ventaja > .08."""
 import json, io, os, time, urllib.request, urllib.parse, concurrent.futures as cf
 import numpy as np
 from PIL import Image

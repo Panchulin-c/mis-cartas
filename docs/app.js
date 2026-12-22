@@ -561,13 +561,13 @@ const scanLang = id => { // lleva el resultado al idioma elegido
   return isJa(id) ? byId.get(id)?.tw || id : id;
 };
 async function openScan(to) {
-  Object.assign(scan, { on: true, to, done: null, last: '', streak: 0, miss: 0, busy: false, ready: false, hold: '', list: [], ask: false });
+  Object.assign(scan, { on: true, to, done: null, last: '', streak: 0, miss: 0, busy: false, ready: false, hold: '', list: [], ask: false, tilt: null, unk: false, vs: {}, added: null });
   const d = $('#scan'); if (!d.open) d.showModal();
   $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>`;
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=4');
-    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) onScan(e.data.top); };
+    scan.w = new Worker('escaner.js?v=5');
+    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
   scan.w.postMessage(null);
@@ -577,7 +577,7 @@ async function openScan(to) {
     scan.st = st; scan.photo = false; const v = $('#cam'); v.srcObject = st; await v.play().catch(() => {});
     const tr = st.getVideoTracks()[0]; $('#torch').hidden = !tr.getCapabilities?.().torch;
     tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-    clearInterval(scan.t); scan.t = setInterval(frame, 250);
+    clearInterval(scan.t); scan.t = setInterval(frame, 100);
   } catch (e) {
     scan.photo = true; $('#sfoto').classList.add('pri');
     say(e.name === 'NotAllowedError' ? 'No diste permiso para la cámara. Actívalo en los ajustes del navegador o usa el botón Tomar foto.' : 'No encontré una cámara. Usa el botón Tomar foto.');
@@ -589,41 +589,84 @@ function closeScan() {
 }
 const say = t => { $('#smsg').textContent = t; };
 const cv = document.createElement('canvas'); cv.width = 150; cv.height = 206; const cx = cv.getContext('2d', { willReadFrequently: true });
-function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.w.postMessage(cx.getImageData(0, 0, 150, 206).data); }
+function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, can: scan.tilt?.lost < 3 ? scan.tilt.can : '' }); }
 function frame() { // recorta lo que se ve en el marco, con un margen alrededor
-  const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden) return;
+  const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden || (!(scan.tilt?.lost < 3) && Date.now() - scan.sent < 250)) return;
   const a = v.getBoundingClientRect(), b = $('#guide').getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight);
   const ox = (v.videoWidth - a.width / k) / 2, oy = (v.videoHeight - a.height / k) / 2, w = b.width / k * 1.25, h = b.height / k * 206 / 165;
   send(v, ox + (b.left + b.width / 2 - a.left) / k - w / 2, oy + (b.top + b.height / 2 - a.top) / k - h / 2, w, h);
 }
 async function photo(file) { // plan B: una foto con la carta ocupando casi todo el cuadro
-  try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
+  try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; scan.tilt = null; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
 }
-const SURE = .55, GAP = .05; // medidos con fotos simuladas: ver huellas.py
+const SURE = .6, GAP = .08; // medidos con fotos simuladas: ver huellas.py
 function onScan(top) {
   const seen = new Map(); for (const [id, s] of top) { const x = scanLang(id); if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
-  const l = [...seen].map(([id, s]) => ({ id, s })), a = l[0]; if (!a) return;
+  const l = [...seen].map(([id, s]) => ({ id, s })), a = l[0] || { id: '', s: 0 };
+  if (scan.tilt && Date.now() - scan.tilt.t0 > 7000) tiltEnd();
   const rival = l.find(x => byId.get(x.id).en !== byId.get(a.id).en), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
-  if (!good && !once) { scan.streak = 0; if (++scan.miss > 3) { scan.hold = ''; scan.last = ''; if (scan.miss === 14) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
+  if (!a.id && once) return say('No veo una carta en esa foto.');
+  if (!good && !once) { scan.streak = 0; if (++scan.miss > 3) { if (scan.tilt) tiltEnd(); scan.hold = ''; scan.last = ''; if (scan.miss === 14) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
   const nm = byId.get(a.id).en; scan.miss = 0; scan.streak = scan.last === nm ? scan.streak + 1 : 1; scan.last = nm;
-  if ((scan.streak < 2 && !once) || scan.hold === nm) return;
-  scan.hold = nm; scan.done = null; scan.list = l.filter((x, i) => once && !good ? i < 6 : byId.get(x.id).en === nm && a.s - x.s < .12).slice(0, 6); // mismas ilustraciones en otras expansiones
+  if (scan.hold === nm && !once) { if (scan.tilt) scan.tilt.lost = 0; return; } // la reencontró: sigue midiendo el brillo
+  if (scan.streak < 2 && !once) return;
+  if (scan.tilt) tiltEnd(); // pasó a otra carta sin aclarar la anterior
+  scan.hold = nm; scan.done = null; scan.tilt = null; scan.unk = false; scan.vs = {}; scan.added = null; scan.list = l.filter((x, i) => once && !good ? i < 6 : byId.get(x.id).en === nm && a.s - x.s < .12).slice(0, 6); // mismas ilustraciones en otras expansiones
   scan.ask = scan.list.length > 1 && a.s - scan.list[1].s < .04; navigator.vibrate?.(40);
-  if (scan.auto && good && !scan.ask) scanAdd(a.id); else drawScan();
+  const can = [...new Set(scan.list.flatMap(x => Object.keys(verOf(x.id))))].join('');
+  if (can.length > 1 && !once) scan.tilt = { can, lost: 0, t0: Date.now(), add: scan.auto && good && !scan.ask ? a.id : '' };
+  if (once && can.length > 1) scan.unk = true;
+  if (scan.auto && good && !scan.ask && !scan.tilt) scanAdd(a.id); else drawScan();
   scan.list.forEach(x => fetchPrice(x.id).then(() => { if (scan.on && scan.hold === nm) drawScan(); }).catch(() => {}));
 }
-function drawScan() {
-  say(scan.done === scan.hold ? 'Agregada. Pon la siguiente carta.' : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : 'Toca + para agregarla.');
-  $('#sout').innerHTML = scan.list.map(({ id }, i) => { const c = byId.get(id), [v, g] = modeFor(id).split('|'), n = stock().get(id)?.total; return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>`; }).join('');
+/* versiones que la cámara puede distinguir: letra (n, h, r) -> versión de esa carta */
+function verOf(id) { const o = vOpts(byId.get(id)), r = {}; for (const v in o) if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
+const scanMode = id => { const [v, g, k] = modeFor(id).split('|'); return [scan.vs[id] ?? v, g, k].join('|'); };
+function onShine({ shine, v }) {
+  const t = scan.tilt; if (!t) return;
+  if (v) for (const { id } of scan.list) { const o = verOf(id); if (v in o) scan.vs[id] = o[v]; }
+  if (v) { scan.seen = scan.hold; return tiltEnd(v); }
+  t.lost = shine ? 0 : t.lost + 1; if (Date.now() - t.t0 > 7000) tiltEnd();
 }
+function tiltEnd(v) { // sin v: salió del marco o no brilló lo suficiente
+  const t = scan.tilt; scan.tilt = null; scan.unk = !v; navigator.vibrate?.(v ? [30, 40, 30] : 40);
+  if (t.add) scanAdd(t.add); else drawScan();
+}
+function drawScan() {
+  const one = scan.list.find(x => Object.keys(vOpts(byId.get(x.id))).length > 1), vn = one && vName(one.id, scanMode(one.id).split('|')[0]), ok = scan.done === scan.hold;
+  say(scan.tilt ? 'Inclina la carta de lado a lado para ver dónde brilla.' : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
+  $('#sout').innerHTML = scan.list.map(({ id }, i) => {
+    const c = byId.get(id), [v, g] = scanMode(id).split('|'), n = stock().get(id)?.total, o = Object.entries(vOpts(c));
+    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
+  }).join('');
+}
+function scanOut(id, want) { const st = stock(cur.r.id).get(id)?.st || {}, has = k => st[k] > 0, v = want.split('|')[0]; return [has(want) ? want : Object.keys(st).find(k => has(k) && k.split('|')[0] === v) || Object.keys(st).find(has), st]; }
 function scanAdd(id) {
-  if (!scan.to) tap(id, modeFor(id), 1);
+  let s = scanMode(id); scan.tilt = null;
+  if (!scan.to) tap(id, s, 1);
   else if (cur?.k === 'mov') {
-    if (scan.to === 'out') { const st = stock(cur.r.id).get(id)?.st || {}, want = modeFor(id), k = st[want] > 0 ? want : Object.keys(st).find(x => st[x] > 0); if (!k) { drawScan(); return toast('No tienes esa carta en tu colección'); } addLine(cur.r.out, id, k, 1, st[k]); }
-    else addLine(cur.r.in, id, modeFor(id), 1);
-    toast(`${nameOf(id)} lista en la operación`);
+    if (scan.to === 'out') { const [k, st] = scanOut(id, s); if (!k) { drawScan(); return toast('No tienes esa carta en tu colección'); } s = k; scan.vs[id] = k.split('|')[0]; addLine(cur.r.out, id, k, 1, st[k]); }
+    else addLine(cur.r.in, id, s, 1);
+    toast(`${nameOf(id)} (${stName(id, s)}) lista en la operación`);
   }
-  scan.done = scan.hold; drawScan();
+  scan.added = { id, s, rec: scan.to ? '' : lastTap?.id }; scan.done = scan.hold; drawScan();
+}
+function scanVer(id, v) { // elige la versión; si la carta ya se agregó, la corrige
+  const a = scan.added, fix = a && a.id === id && scan.done === scan.hold; let s = [v, ...a && fix ? a.s.split('|').slice(1) : scanMode(id).split('|').slice(1)].join('|');
+  if (fix && s !== a.s) {
+    const move = (l, max) => { const x = l.find(x => x.c === id && sk(x) === a.s); if (!x) return false; x.q--; addLine(l, id, s, 1, max); return true; };
+    if (scan.to) {
+      const l = cur.r[scan.to === 'out' ? 'out' : 'in']; let max = Infinity;
+      if (scan.to === 'out') { const [k, st] = scanOut(id, s); if (!k || k.split('|')[0] !== v || st[k] <= (l.find(x => x.c === id && sk(x) === k)?.q || 0)) return toast(`No te queda esa carta en ${vName(id, v)}`); s = k; max = st[k]; }
+      if (move(l, max)) cur.r[scan.to === 'out' ? 'out' : 'in'] = l.filter(x => x.q > 0);
+      toast(`Cambiada a ${vName(id, v)}`);
+    } else {
+      const r = structuredClone(recs.get(a.rec)); if (!r || r.del || !move(r.in)) return toast('Ese registro ya no está');
+      r.in = r.in.filter(x => x.q > 0); lastTap = null; put(r, `${nameOf(id)} cambiada a ${vName(id, v)}`);
+    }
+    a.s = s;
+  }
+  const add = scan.tilt?.add === id; scan.vs[id] = v; scan.tilt = null; scan.unk = false; if (add) scanAdd(id); else drawScan();
 }
 
 /* ---------- eventos ---------- */
@@ -636,7 +679,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); },
   close, settings: openSettings,
-  scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c),
+  scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c), scanver: e => scanVer(e.c, e.v),
   torch: () => { const t = scan.st?.getVideoTracks()[0]; scan.light = !scan.light; t?.applyConstraints({ advanced: [{ torch: scan.light }] }).catch(() => {}); }, more: () => { limit += 240; render(); },
   tap: e => { tap(e.c, e.st, +e.d); if (cur?.k === 'card') drawCard(); },
   card: e => openCard(e.c, e.st, e.g),
@@ -727,7 +770,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const { id, value: v } = e.target;
-  if (id === 'sg') { M.g = v; saveM(); scan.hold = ''; }
+  if (id === 'sg') { M.g = v; saveM(); scan.hold = ''; scan.tilt = null; }
   if (id === 'sauto') { scan.auto = e.target.checked; ls.set('scanauto', scan.auto ? '1' : ''); }
   if (id === 'sfile' && e.target.files[0]) { scan.hold = ''; photo(e.target.files[0]); e.target.value = ''; }
   if (id === 'sort') { sort = v; render(); }
