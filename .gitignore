@@ -1,0 +1,5 @@
+data/
+version-anterior/
+graphify-out/
+.claude/
+.DS_Store
