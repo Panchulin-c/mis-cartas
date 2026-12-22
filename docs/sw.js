@@ -1,5 +1,5 @@
 // Guarda la app y las imágenes vistas para abrir sin conexión.
-const V = 'app-1', IMG = 'img-1', SHELL = ['./', 'style.css', 'app.js', 'qrcode.js', 'icon.svg', 'icon.png', 'manifest.json', 'catalog.json'];
+const V = 'app-2', IMG = 'img-1', SHELL = ['./', 'style.css', 'app.js', 'qrcode.js', 'icon.svg', 'icon.png', 'manifest.json', 'catalog.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); });
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
