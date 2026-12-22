@@ -192,6 +192,7 @@ function useCatalog(c) {
   c.cards.forEach((x, i) => { if (x[11] >= 0) { const w = cards[x[11]]; cards[i].tw = w.id; if (!jaOf.has(w.id)) jaOf.set(w.id, []); jaOf.get(w.id).push(cards[i].id); } });
 }
 async function loadCatalog() {
+  getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
 }
 function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar, ver
@@ -234,7 +235,9 @@ const vOpts = c => { // versiones que existen de esa carta; '' es la principal
   return o;
 };
 const vName = (id, v) => vOpts(byId.get(id))[v] || VAR[v];
+let extra = {}; // cartas sin imagen en TCGdex -> producto de TCGplayer
 function imgUrl(c, hi, g) {
+  if (c && (!c.f || !c.set.p) && extra[c.id]) return `https://tcgplayer-cdn.tcgplayer.com/product/${+extra[c.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`;
   if (!c?.f || !c.set.p) return '';
   const k = c.set.ja ? 'ja' : [g, 'es', 'en', 'pt'].find(x => c.f & LBIT[x]);
   return `https://assets.tcgdex.net/${k}/${c.set.p}/${c.l}/${hi ? 'high' : 'low'}.webp`;
@@ -482,7 +485,7 @@ function openMov(r) { cur = { k: 'mov', r: { cash: null, note: '', date: today()
 function drawMov() {
   const { r } = cur, sale = r.kind === 'sale', side = (s, t) => `<div class="side"><h3><span>${t}</span><span class="num">${money(value(r[s]))}</span></h3>
     ${r[s].map((l, i) => `<div class="row">${pic(l.c)}<div class="t">${esc(nameOf(l.c))}<small class="num">${esc(stName(l.c, sk(l)))} · ${money(lp(l))}</small></div>${stepper('line', l.q, `data-s="${s}" data-i="${i}"`)}</div>${s === 'in' ? `<div class="ls">${isJa(l.c) ? '' : `<select data-ls="g" data-i="${i}" aria-label="Idioma">${opts({ ...(l.g ? {} : { '': 'Idioma' }), es: 'Español', en: 'Inglés', pt: 'Portugués' }, l.g || '')}</select>`}<select data-ls="v" data-i="${i}" aria-label="Versión">${opts(vOpts(byId.get(l.c)), l.v || '')}</select><select data-ls="k" data-i="${i}" aria-label="Estado">${opts(COND, l.k || '')}</select></div>` : ''}`).join('')}
-    <input data-pick="${s}" value="${esc(cur.q[s])}" placeholder="${s === 'out' ? 'Buscar en mis cartas' : 'Buscar carta'}" aria-label="Buscar carta" autocomplete="off">${s === 'in' ? langSeg() : ''}<div id="pick-${s}">${picks(s)}</div></div>`;
+    <input data-pick="${s}" value="${esc(cur.q[s])}" placeholder="${s === 'out' ? 'Buscar en mis cartas' : 'Buscar carta'}" aria-label="Buscar carta" autocomplete="off"><button data-a="scan" data-s="${s}" style="width:100%;margin-top:8px">Escanear con la cámara</button>${s === 'in' ? langSeg() : ''}<div id="pick-${s}">${picks(s)}</div></div>`;
   if (cur.auto && r.kind !== 'trade') r.cash = Math.round(value(sale ? r.out : r.in) * (r.cur === 'CLP' ? 1 : 100)) / (r.cur === 'CLP' ? 1 : 100) * (sale ? 1 : -1);
   if (cur.auto && r.kind === 'trade') r.cash = 0;
   const plus = cur.sign ?? ((r.cash || 0) >= 0 ? 1 : -1);
@@ -551,6 +554,78 @@ function drawPair() { // el QR lleva la clave en el #, que nunca se envía al se
 }
 function download(name, type, txt) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
+/* ---------- escáner ---------- */
+const scan = { on: false, auto: ls.get('scanauto') === '1' };
+const scanLang = id => { // lleva el resultado al idioma elegido
+  if (M.g === 'ja') return isJa(id) ? id : jaOf.get(id)?.[0] || id;
+  return isJa(id) ? byId.get(id)?.tw || id : id;
+};
+async function openScan(to) {
+  Object.assign(scan, { on: true, to, done: null, last: '', streak: 0, miss: 0, busy: false, ready: false, hold: '', list: [], ask: false });
+  const d = $('#scan'); if (!d.open) d.showModal();
+  $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>`;
+  $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
+  if (!scan.w) {
+    scan.w = new Worker('escaner.js?v=4');
+    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) onScan(e.data.top); };
+    scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
+  }
+  scan.w.postMessage(null);
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (!scan.on) return st.getTracks().forEach(t => t.stop());
+    scan.st = st; scan.photo = false; const v = $('#cam'); v.srcObject = st; await v.play().catch(() => {});
+    const tr = st.getVideoTracks()[0]; $('#torch').hidden = !tr.getCapabilities?.().torch;
+    tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    clearInterval(scan.t); scan.t = setInterval(frame, 250);
+  } catch (e) {
+    scan.photo = true; $('#sfoto').classList.add('pri');
+    say(e.name === 'NotAllowedError' ? 'No diste permiso para la cámara. Actívalo en los ajustes del navegador o usa el botón Tomar foto.' : 'No encontré una cámara. Usa el botón Tomar foto.');
+  }
+}
+function closeScan() {
+  scan.on = false; clearInterval(scan.t); scan.st?.getTracks().forEach(t => t.stop()); scan.st = null; $('#cam').srcObject = null;
+  if ($('#scan').open) $('#scan').close(); if (cur?.k === 'mov') drawMov(); render();
+}
+const say = t => { $('#smsg').textContent = t; };
+const cv = document.createElement('canvas'); cv.width = 150; cv.height = 206; const cx = cv.getContext('2d', { willReadFrequently: true });
+function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.w.postMessage(cx.getImageData(0, 0, 150, 206).data); }
+function frame() { // recorta lo que se ve en el marco, con un margen alrededor
+  const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden) return;
+  const a = v.getBoundingClientRect(), b = $('#guide').getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight);
+  const ox = (v.videoWidth - a.width / k) / 2, oy = (v.videoHeight - a.height / k) / 2, w = b.width / k * 1.25, h = b.height / k * 206 / 165;
+  send(v, ox + (b.left + b.width / 2 - a.left) / k - w / 2, oy + (b.top + b.height / 2 - a.top) / k - h / 2, w, h);
+}
+async function photo(file) { // plan B: una foto con la carta ocupando casi todo el cuadro
+  try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
+}
+const SURE = .55, GAP = .05; // medidos con fotos simuladas: ver huellas.py
+function onScan(top) {
+  const seen = new Map(); for (const [id, s] of top) { const x = scanLang(id); if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
+  const l = [...seen].map(([id, s]) => ({ id, s })), a = l[0]; if (!a) return;
+  const rival = l.find(x => byId.get(x.id).en !== byId.get(a.id).en), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
+  if (!good && !once) { scan.streak = 0; if (++scan.miss > 3) { scan.hold = ''; scan.last = ''; if (scan.miss === 14) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
+  const nm = byId.get(a.id).en; scan.miss = 0; scan.streak = scan.last === nm ? scan.streak + 1 : 1; scan.last = nm;
+  if ((scan.streak < 2 && !once) || scan.hold === nm) return;
+  scan.hold = nm; scan.done = null; scan.list = l.filter((x, i) => once && !good ? i < 6 : byId.get(x.id).en === nm && a.s - x.s < .12).slice(0, 6); // mismas ilustraciones en otras expansiones
+  scan.ask = scan.list.length > 1 && a.s - scan.list[1].s < .04; navigator.vibrate?.(40);
+  if (scan.auto && good && !scan.ask) scanAdd(a.id); else drawScan();
+  scan.list.forEach(x => fetchPrice(x.id).then(() => { if (scan.on && scan.hold === nm) drawScan(); }).catch(() => {}));
+}
+function drawScan() {
+  say(scan.done === scan.hold ? 'Agregada. Pon la siguiente carta.' : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : 'Toca + para agregarla.');
+  $('#sout').innerHTML = scan.list.map(({ id }, i) => { const c = byId.get(id), [v, g] = modeFor(id).split('|'), n = stock().get(id)?.total; return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>`; }).join('');
+}
+function scanAdd(id) {
+  if (!scan.to) tap(id, modeFor(id), 1);
+  else if (cur?.k === 'mov') {
+    if (scan.to === 'out') { const st = stock(cur.r.id).get(id)?.st || {}, want = modeFor(id), k = st[want] > 0 ? want : Object.keys(st).find(x => st[x] > 0); if (!k) { drawScan(); return toast('No tienes esa carta en tu colección'); } addLine(cur.r.out, id, k, 1, st[k]); }
+    else addLine(cur.r.in, id, modeFor(id), 1);
+    toast(`${nameOf(id)} lista en la operación`);
+  }
+  scan.done = scan.hold; drawScan();
+}
+
 /* ---------- eventos ---------- */
 const search = () => { if (tab === 'find') showRes(); };
 const redraw = () => { if (cur?.k === 'mov') drawMov(); else if (cur?.k === 'deck') drawDeck(); else if (cur?.k === 'card') drawCard(); };
@@ -560,7 +635,9 @@ const pull = () => { // conserva lo escrito antes de redibujar
 };
 const ACT = {
   tab: e => { tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); },
-  close, settings: openSettings, more: () => { limit += 240; render(); },
+  close, settings: openSettings,
+  scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c),
+  torch: () => { const t = scan.st?.getVideoTracks()[0]; scan.light = !scan.light; t?.applyConstraints({ advanced: [{ torch: scan.light }] }).catch(() => {}); }, more: () => { limit += 240; render(); },
   tap: e => { tap(e.c, e.st, +e.d); if (cur?.k === 'card') drawCard(); },
   card: e => openCard(e.c, e.st, e.g),
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
@@ -639,6 +716,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'sheet') close();
 });
 addEventListener('online', () => { wait = 0; sync(); });
+$('#scan').addEventListener('close', () => { if (scan.on) closeScan(); });
 $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) cur = null; }); // el evento llega tarde: puede haber otra hoja ya abierta
 document.addEventListener('input', e => {
   const t = e.target;
@@ -649,6 +727,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const { id, value: v } = e.target;
+  if (id === 'sg') { M.g = v; saveM(); scan.hold = ''; }
+  if (id === 'sauto') { scan.auto = e.target.checked; ls.set('scanauto', scan.auto ? '1' : ''); }
+  if (id === 'sfile' && e.target.files[0]) { scan.hold = ''; photo(e.target.files[0]); e.target.value = ''; }
   if (id === 'sort') { sort = v; render(); }
   if (id === 'setf') { setF = v; render(); }
   if (id === 'langf') { langF = v; render(); }
@@ -674,7 +755,7 @@ document.addEventListener('error', e => { // sin imagen: muestra el nombre
 }, true);
 let undo = null, toastT;
 function toast(msg, fn) {
-  const t = $('#toast'), host = $('#sheet').open ? $('#sheet') : document.body; host.append(t); // dentro del diálogo para quedar encima
+  const t = $('#toast'), host = $('#scan').open ? $('#scan') : $('#sheet').open ? $('#sheet') : document.body; host.append(t); // dentro del diálogo para quedar encima
   undo = fn || null; t.innerHTML = `<span>${esc(msg)}</span>${fn ? '<button data-a="undo">Deshacer</button>' : '<span></span>'}`; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000);
 }
@@ -684,7 +765,7 @@ async function boot2() { loadCatalog(); await sync(); loadPrices(); }
 (async () => {
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm;
+  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   render(); boot2();
   navigator.storage?.persist?.();

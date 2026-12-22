@@ -1,0 +1,45 @@
+"""Agrega a docs/huellas.* la huella visual de las cartas nuevas del catálogo (la usa docs/escaner.js).
+La base (promedio y proyección, docs/huellas-base.bin) es fija: se calculó una vez con unas 25.000 cartas.
+También anota en docs/imagenes.json qué cartas sin imagen en TCGdex tienen foto en TCGplayer.
+Medido con fotos simuladas (giro, reflejo, desenfoque): 96% acierta la carta. Aciertos con puntaje > .55 y ventaja > .05."""
+import json, io, os, time, urllib.request, urllib.parse, concurrent.futures as cf
+import numpy as np
+from PIL import Image
+W, H, D, V, SCALE = 24, 33, 128, 1, 254
+UA = {'User-Agent': 'mis-cartas (uso personal)'}
+get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20).read()
+load = lambda f, d: json.load(open(f)) if os.path.exists(f) else d
+def feat(a):
+    a = a.astype(np.float32).reshape(len(a), H, 2, W, 2, 3).mean((2, 4))
+    return ((a - a.mean((1, 2), keepdims=True)) / (a.std((1, 2), keepdims=True) + 8)).reshape(len(a), -1)
+def encode(a, mu, P):
+    b = (feat(a) - mu) @ P; b /= np.linalg.norm(b, axis=1, keepdims=True)
+    return np.clip(np.round(b * SCALE), -127, 127).astype(np.int8)
+def main():
+    cat = load('docs/catalog.json', None); meta = load('docs/huellas.json', None); extra = load('docs/imagenes.json', {})
+    base = np.fromfile('docs/huellas-base.bin', np.float32); F = W * H * 3; mu, P = base[:F], base[F:].reshape(F, D)
+    B = np.fromfile('docs/huellas.bin', np.int8).reshape(-1, D); have = set(meta['ids']); skip = set(meta.get('skip', []))
+    todo = []
+    for x in cat['cards']:
+        s = cat['sets'][x[0]]; i = s[0] + '-' + x[1]; g = next((g for b, g in ((1, 'en'), (2, 'es'), (4, 'pt'), (8, 'ja')) if x[4] & b), None)
+        if i not in have and i not in skip and (g or not i.startswith('ja:')): todo.append((i, g, s, x))
+    def one(t):
+        i, g, s, x = t
+        try:
+            if g and s[5]: u = f'https://assets.tcgdex.net/{g}/{s[5]}/{x[1]}/low.webp'; n = 0
+            else:
+                d = json.loads(get('https://api.tcgdex.net/v2/en/cards/' + urllib.parse.quote(i)))
+                ids = [v.get('productId') for v in ((d.get('pricing') or {}).get('tcgplayer') or {}).values() if isinstance(v, dict)] + [(v.get('thirdParty') or {}).get('tcgplayer') for v in d.get('variants_detailed') or [] if not v.get('stamp')]
+                n = next((v for v in ids if v), 0)
+                if not n: return i, None, 0
+                u = f'https://tcgplayer-cdn.tcgplayer.com/product/{n}_in_200x200.jpg'
+            return i, np.asarray(Image.open(io.BytesIO(get(u))).convert('RGB').resize((W * 2, H * 2), Image.BOX)), n
+        except Exception: return i, None, 0
+    with cf.ThreadPoolExecutor(8) as p: R = list(p.map(one, todo[:3000]))
+    ok = [r for r in R if r[1] is not None]
+    if ok:
+        B = np.concatenate([B, encode(np.stack([r[1] for r in ok]), mu, P)]); meta['ids'] += [r[0] for r in ok]; meta['at'] = int(time.time())
+        extra.update({r[0]: r[2] for r in ok if r[2]})
+        B.tofile('docs/huellas.bin'); json.dump(meta, open('docs/huellas.json', 'w'), separators=(',', ':')); json.dump(extra, open('docs/imagenes.json', 'w'), separators=(',', ':'))
+    print(len(ok), 'nuevas de', len(todo), 'pendientes;', len(meta['ids']), 'en total')
+if __name__ == '__main__': main()
