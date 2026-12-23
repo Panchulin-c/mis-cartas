@@ -74,4 +74,30 @@ def fondos():
         np.concatenate([m, np.round(A[int(c.argmax())]).ravel()]).astype(np.uint8).tofile(f); return 1
     with cf.ThreadPoolExecutor(8) as p: n = sum(p.map(one, staff))
     print(n, 'fondos nuevos de', len(staff))
-if __name__ == '__main__': main(); fondos()
+def pares():
+    """docs/fondos/<id>.p.bin: la esquina del dibujo donde va el sello Prerelease, primero sin sello y después con sello (80x50, luz y azul).
+    escaner.js mira a cuál de las dos se parece más la foto."""
+    pre, cat, extra = (load('docs/' + f + '.json', {}) for f in ('pre', 'catalog', 'imagenes')); row = {cat['sets'][x[0]][0] + '-' + x[1]: x for x in cat['cards']}
+    A0, B0, M = 72, 72, 8
+    def full(u): a = np.asarray(Image.open(io.BytesIO(get(u))).convert('RGB').resize((160, 220), Image.LANCZOS), np.float32); return np.stack([a @ np.array([.3, .6, .1], np.float32), a[..., 2]], -1)
+    nc = lambda a, b: np.corrcoef(a.ravel(), b.ravel())[0, 1]
+    def one(i):
+        f = f'docs/fondos/{i}.p.bin'; s = cat['sets'][row[i][0]]
+        if os.path.exists(f) or not s[5] or i == 'base2-1': return 0 # a esa Clefable el brillo le tapa el sello: se confirma a mano
+        us = [f'https://assets.tcgdex.net/en/{s[5]}/{row[i][1]}/high.webp']; best = None
+        try:
+            d = json.loads(get('https://api.tcgdex.net/v2/en/cards/' + i)); k = next((v['productId'] for v in ((d.get('pricing') or {}).get('tcgplayer') or {}).values() if isinstance(v, dict) and v.get('productId')), 0)
+            if k and k != pre[i][0]: us.append(f'https://tcgplayer-cdn.tcgplayer.com/product/{k}_in_1000x1000.jpg')
+        except Exception: pass
+        try: p = full(f'https://tcgplayer-cdn.tcgplayer.com/product/{pre[i][0]}_in_1000x1000.jpg')
+        except Exception: return 0
+        for u in us: # a veces la foto de la carta normal trae el sello: sirve la que menos se parezca a la sellada
+            try: n = full(u)
+            except Exception: continue
+            q = n[30:100, 14:146, 0]; _, dx, dy = max((nc(p[30 + y:100 + y, 14 + x:146 + x, 0], q), x, y) for x in range(-6, 7) for y in range(-6, 7)) # calza las dos fotos
+            o = np.stack([n[B0:B0 + 50, A0:A0 + 80], p[B0 + dy:B0 + dy + 50, A0 + dx:A0 + dx + 80]]); r = nc(o[0, 15:36, 10:, 0], o[1, 15:36, 10:, 0])
+            if not best or r < best[0] - .25: best = (r, o)
+        if not best: return 0
+        np.round(best[1]).clip(0, 255).astype(np.uint8).tofile(f); return 1
+    with cf.ThreadPoolExecutor(8) as p: print(sum(p.map(one, [i for i in pre if type(pre[i]) is list])), 'pares nuevos')
+if __name__ == '__main__': main(); fondos(); pares()

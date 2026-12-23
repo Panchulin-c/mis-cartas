@@ -104,7 +104,7 @@ function sample(px, h) { // colores de la carta enderezada
   return o;
 }
 const inArt = i => Math.abs(U[i]) < .4 && Y_[i] > -.34 && Y_[i] < -.06, inBody = i => Math.abs(U[i]) < .42 && Y_[i] > .06 && Y_[i] < .43;
-function shine(px, can, hi, list) {
+function shine(px, can, hi, list, pairs) {
   if (can.includes('s')) can += 'lg'; // el sello ayuda a saber cuál Staff es
   const t = track; if (!t) return null;
   if (!t.ref) { t.ref = sample(t.px, t.h); t.T = new Float32Array(SN); for (let i = 0; i < SN; i++) t.T[i] = .3 * t.ref[i * 3] + .6 * t.ref[i * 3 + 1] + .1 * t.ref[i * 3 + 2]; t.seq.push(t.ref); t.mv.push(t.h); }
@@ -116,6 +116,11 @@ function shine(px, can, hi, list) {
   }
   t.seq.push(s); t.mv.push(h); if (t.seq.length > 40) { t.seq.splice(1, 1); t.mv.splice(1, 1); }
   const m = measure(t), at = (k, q) => t.seals.map(x => x[k]).sort((a, b) => a - b)[t.seals.length * q | 0]; m.seal = { l: at('l', .5), g: at('g', .8) }; if (hi && list?.length) m.staff = staffOf(t.staff ||= {}, hi, h, list) || { n: 0, s: 0 }; // un reflejo puede tapar el regional en varios cuadros
+  if (hi && can.includes('f')) { const q = t.ed ||= { n: 0, s: 0 }; q.n++; q.s += edition(hi, h); m.ed = { n: q.n, s: q.s / q.n }; }
+  if (hi && pairs?.length) { // sello Prerelease: promedio de los cuadros en que calzó bien
+    for (const b of pairs) { const k = stamped(hi, h, b), q = (t.pre ||= {})[b.id] ||= { n: 0, s: 0, r: 0 }; if (k.r > .25) { q.n++; q.s += k.s; q.r += k.r; } }
+    const q = Object.entries(t.pre).filter(x => x[1].n).sort((a, b) => b[1].r / b[1].n - a[1].r / a[1].n)[0]; m.pre = q ? { id: q[0], n: q[1].n, s: q[1].s / q[1].n } : { n: 0, s: 0 };
+  }
   return m;
 }
 /* ---------- marca STAFF ----------
@@ -192,6 +197,63 @@ function staffOf(sum, hi, h, list) { // suma este cuadro y devuelve { s: parecid
   }
   return best && { id: best.id, n: best.n, r: best.r, s: word(best.t.a.map(a => a.map(x => x / best.n)), best.b) };
 }
+/* ---------- sello Prerelease en cartas antiguas ----------
+   Cambia en cada época, así que no hay una plantilla: fondos/<id>.p.bin trae la esquina del dibujo sin sello y con sello
+   (80x50 sobre una carta de 160x220, luz y azul) y se mira a cuál de las dos se parece más la foto. */
+const PW = 80, PH = 50, PM = 8, PRE = { si: .055, no: 0 }, prs = new Map(); // medido con fotos simuladas de otras copias
+function high(a, w, h) { // resta el promedio de 9x9: deja solo el detalle
+  const t = new Float32Array(a.length), o = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -4; i <= 4; i++) s += a[y * w + Math.min(w - 1, Math.max(0, x + i))]; t[y * w + x] = s / 9; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let i = -4; i <= 4; i++) s += t[Math.min(h - 1, Math.max(0, y + i)) * w + x]; o[y * w + x] = a[y * w + x] - s / 9; }
+  return o;
+}
+const pr = id => { if (!prs.has(id)) prs.set(id, fetch(`fondos/${id}.p.bin`).then(async r => {
+  if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()), n = PW * PH, blur = a => { const o = new Float32Array(n); for (let y = 1; y < PH - 1; y++) for (let x = 1; x < PW - 1; x++) { let s = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) s += a[(y + j) * PW + x + i]; o[y * PW + x] = s / 9; } return o; };
+  const v = [0, 1].map(k => [0, 1].map(c => high(blur(Float32Array.from({ length: n }, (_, i) => b[(k * n + i) * 2 + c])), PW, PH)));
+  let w = Float32Array.from({ length: n }, (_, i) => (v[0][0][i] - v[1][0][i]) ** 2 + (v[0][1][i] - v[1][1][i]) ** 2); for (let i = 0; i < n; i++) { const y = i / PW | 0, x = i % PW; if (y < 14 || y > 37 || x < 5 || x > 76) w[i] = 0; } w = blur(blur(w)); // donde difieren
+  return { id, v, w };
+}).catch(() => null)); return prs.get(id); };
+function stamped(hi, h, b) { // más que cero: se parece a la que tiene sello
+  const w = PW + 2 * PM, hh = PH + 2 * PM, G = [new Float32Array(w * hh), new Float32Array(w * hh)];
+  for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+    let [X, Y] = warp(h, (72 - PM + x + .5) / 160 - .5, (72 - PM + y + .5) / 220 - .5); X = Math.min(298.9, Math.max(0, X * 2 - .5)); Y = Math.min(410.9, Math.max(0, Y * 2 - .5));
+    const i = X | 0, j = Y | 0, f = X - i, g = Y - j, p = (j * 300 + i) * 4, c = [0, 1, 2].map(k => (hi[p + k] * (1 - f) + hi[p + 4 + k] * f) * (1 - g) + (hi[p + 1200 + k] * (1 - f) + hi[p + 1204 + k] * f) * g);
+    G[0][y * w + x] = .3 * c[0] + .6 * c[1] + .1 * c[2]; G[1][y * w + x] = c[2];
+  }
+  const g = G.map(a => high(a, w, hh)), nc = (T, W, s, dx, dy, st) => { // parecido entre la foto corrida y T, con pesos W
+    let A = 0, B = 0, AB = 0;
+    for (let y = 1; y < PH - 1; y += st) for (let x = 1; x < PW - 1; x += st) {
+      const q = W ? W[y * PW + x] : 1; if (!q) continue; const X = Math.min(w - 1.01, Math.max(0, (x - PW / 2) * s + PW / 2 + PM + dx)), Y = Math.min(hh - 1.01, Math.max(0, (y - PH / 2) * s + PH / 2 + PM + dy)), i = X | 0, j = Y | 0, f = X - i, e = Y - j, k = j * w + i;
+      for (const c of [0, 1]) { const a = g[c], u = (a[k] * (1 - f) + a[k + 1] * f) * (1 - e) + (a[k + w] * (1 - f) + a[k + w + 1] * f) * e, v = T[c][y * PW + x]; A += q * u * u; B += q * v * v; AB += q * u * v; }
+    }
+    return AB / Math.sqrt(A * B + 1e-3);
+  };
+  const r = b.v.map(T => { // cada versión con su mejor calce
+    let m = [-2, 1, 0, 0]; const go = (s, dx, dy, st) => { const c = nc(T, null, s, dx, dy, st) - .003 * Math.hypot(dx, dy); if (c > m[0]) m = [c, s, dx, dy]; };
+    for (const s of [.96, 1, 1.04]) for (let dx = -6; dx <= 6; dx += 1.5) for (let dy = -6; dy <= 6; dy += 1.5) go(s, dx, dy, 3);
+    for (const e of [.8, .4]) { const [, s, x, y] = m; m = [-2, s, x, y]; for (const es of [-.02, 0, .02]) for (const ex of [-e, 0, e]) for (const ey of [-e, 0, e]) go(s + es * e, x + ex, y + ey, 2); }
+    return m;
+  }), k = r[0][0] > r[1][0] ? r[0] : r[1];
+  return { r: k[0], s: Math.max(...r.map(m => nc(b.v[1], b.w, m[1], m[2], m[3], 1))) - Math.max(...r.map(m => nc(b.v[0], b.w, m[1], m[2], m[3], 1))) };
+}
+/* ---------- 1ª edición ----------
+   El mismo sello negro en todas (1999 a 2002): bajo la ilustración a la izquierda en los Pokémon, abajo en los entrenadores. */
+const EW = 18, EH = 13, FIRST = { si: .62, no: .57 }, ED = Float32Array.from(atob('S0xNTEpKTUw0JCI0NiocEAP3S0xOTU5OFSYYr8km8wssHREITU5PVFBb9c5HzPAqsxMtGiIZUFFSMef0Kbcg5fX6xhfGuQYsUVJN1bXJ7vfw9Ovm/9HSvOQ9UlRVJcm81wWwnZ2o6sq51C1HVEY0UCrR2ZuT6vOLh9X4+/vkWCHJ5/j+vIGRCiaQgqL4uomqVRquo6fZoIaD7R6PhYvlwpa3T0YtFAQGm4iE7xuOho3xEx44T01NT1Q8s4eL+CmViJ0lYllXTktHRkdOBI6Y9hKxiuVRVVNTT05LSktNSwCvnpus6UZZVVZU'), c => c.charCodeAt(0) << 24 >> 24), EN = Math.sqrt(ED.reduce((a, x) => a + x * x, 0));
+function edition(hi, h) {
+  let best = -1;
+  for (const [x0, y0, w, hh] of [[3, 167, 32, 29], [31, 283, 32, 25]]) for (const k of [.94, 1, 1.06]) {
+    const G = new Float32Array(w * hh), cx = x0 + w / 2, cy = y0 + hh / 2;
+    for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+      let [X, Y] = warp(h, (cx + (x + .5 - w / 2) * k) / 240 - .5, (cy + (y + .5 - hh / 2) * k) / 330 - .5); X = Math.min(298.9, Math.max(0, X * 2 - .5)); Y = Math.min(410.9, Math.max(0, Y * 2 - .5));
+      const i = X | 0, j = Y | 0, f = X - i, g = Y - j, p = (j * 300 + i) * 4, c = q => .3 * hi[q] + .6 * hi[q + 1] + .1 * hi[q + 2]; G[y * w + x] = (c(p) * (1 - f) + c(p + 4) * f) * (1 - g) + (c(p + 1200) * (1 - f) + c(p + 1204) * f) * g;
+    }
+    for (let y = 0; y + EH <= hh; y++) for (let x = 0; x + EW <= w; x++) {
+      let a = 0, aa = 0, ab = 0; for (let j = 0; j < EH; j++) for (let i = 0; i < EW; i++) { const v = G[(y + j) * w + x + i]; a += v; aa += v * v; ab += v * ED[j * EW + i]; }
+      const s = ab / (EN * Math.sqrt(aa - a * a / (EW * EH) + 15 * EW * EH)); if (s > best) best = s;
+    }
+  }
+  return best;
+}
 function measure(t) {
   const n = t.seq.length, art = [], body = [], d = [0, 0];
   let m = 0; for (let i = 0; i < SN; i++) m += t.T[i] / SN;
@@ -264,6 +326,14 @@ function decide(m, can) {
     if (m.n < 9 || (s && (s.n < 3 || s.s >= STAFF - .16))) return ''; // antes de decir que no es Staff, mira más cuadros; si queda en duda, que lo confirme la persona
     const own = can.replace('s', ''); if (/^[lg]$/.test(own)) return own; can = own; // esa ficha siempre lleva sello
   }
+  if (can.includes('p')) {
+    const p = m.pre; if (p) { if (p.n >= 3 && p.s >= PRE.si) return 'p'; if (p.n < 3 ? m.n < 12 : p.n < 5 || p.s > PRE.no) return ''; }
+    can = can.replace('p', ''); if (can.length === 1) return can;
+  }
+  if (can.includes('f')) {
+    const f = m.ed; if (f?.n >= 3 && f.s >= FIRST.si) return 'f'; if (!f || f.n < 10 || f.s > FIRST.no) return '';
+    can = can.replace('f', ''); if (can.length === 1) return can;
+  }
   if (/[lg]/.test(can)) { // primero el sello: no hace falta inclinar la carta para verlo
     const [k, over] = sealed(m.seal, can); if (m.n < 4 || (over < 0 && m.n < 14 && (over >= -.08 || can.includes('g')))) return ''; // antes de descartar un sello, mira más cuadros
     if (over >= 0 && k === 'g') return 'g';
@@ -282,12 +352,16 @@ onmessage = async e => {
   try {
     await (ready ||= load()); const d = e.data; if (!d) return postMessage({ ready: N });
     const t = performance.now();
-    if (d.can) { const m = shine(d.px, d.can, d.hi, d.hi && (await Promise.all((d.ids || []).map(bg))).filter(Boolean)), v = decide(m, d.can), [k, over] = m ? sealed(m.seal, d.can.includes('s') ? 'lg' : d.can) : []; if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && over >= 0 ? k : '', staff: v === 's' ? m.staff.id : '', ms: performance.now() - t }); }
+    if (d.can) { const m = shine(d.px, d.can, d.hi, d.hi && (await Promise.all((d.ids || []).map(bg))).filter(Boolean), d.hi && (await Promise.all((d.pids || []).map(pr))).filter(Boolean)), v = decide(m, d.can), [k, over] = m ? sealed(m.seal, d.can.includes('s') ? 'lg' : d.can) : []; if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && over >= 0 ? k : '', staff: v === 's' ? m.staff.id : '', pair: !!m?.pre?.n, ms: performance.now() - t }); }
     const top = match(d.px); let staff = '';
     if (d.once && d.hi && track && top[0]?.[1] > .5) {
       const map = await (await fetch('staff.json')).json(), l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))].filter(x => map[x]).slice(0, 4), s = l.length && staffOf({}, d.hi, track.h, (await Promise.all(l.map(bg))).filter(Boolean));
       if (s && s.s >= STAFF) staff = s.id;
     }
-    postMessage({ top, staff, seal: d.once && track && top[0]?.[1] > .5 ? (([k, over]) => over >= 0 ? k : '')(sealed(seal(track.px, track.h, 'lg'), 'lg')) : '', ms: performance.now() - t });
+    let pre = ''; if (d.once && d.hi && track && top[0]?.[1] > .5) {
+      const map = await (await fetch('pre.json')).json(), l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))].filter(x => Array.isArray(map[x])).slice(0, 3);
+      for (const b of (await Promise.all(l.map(pr))).filter(Boolean)) { const k = stamped(d.hi, track.h, b); if (k.r > .25 && k.s >= PRE.si) pre = b.id; }
+    }
+    postMessage({ top, staff, pre, first: !!(d.once && d.hi && track && top[0]?.[1] > .5 && edition(d.hi, track.h) >= FIRST.si), seal: d.once && track && top[0]?.[1] > .5 ? (([k, over]) => over >= 0 ? k : '')(sealed(seal(track.px, track.h, 'lg'), 'lg')) : '', ms: performance.now() - t });
   } catch (x) { ready = null; postMessage({ error: String(x.message || x) }); }
 };
