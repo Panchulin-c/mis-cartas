@@ -30,10 +30,13 @@ def main():
             continue
         for k, n in (('l', o[0]), ('m', o[2]), ('g', o[7] if len(o) > 7 else 0)):
             if (o[4] or k == 'g') and n and i + '|' + k not in have and (k != 'm' or n != o[0]): todo.append((i + '|' + k, n, None, None))
+    pre = load('docs/pre.json', {}) # prerelease: la carta normal con sello (id|p), y la foto de las promos que TCGdex no tiene
+    todo = [(i, pre[i], None, None) if s and type(pre.get(i)) is int and not (g and s[5]) else (i, g, s, x) for i, g, s, x in todo]
+    todo += [(i + '|p', o[0], None, None) for i, o in pre.items() if type(o) is list and i + '|p' not in have]
     def one(t):
         i, g, s, x = t
         try:
-            if s is None: u = f'https://tcgplayer-cdn.tcgplayer.com/product/{g}_in_200x200.jpg'; n = 0
+            if s is None: u = f'https://tcgplayer-cdn.tcgplayer.com/product/{g}_in_200x200.jpg'; n = g if pre.get(i) == g else 0 # la app usa esa misma foto
             elif g and s[5]: u = f'https://assets.tcgdex.net/{g}/{s[5]}/{x[1]}/low.webp'; n = 0
             else:
                 d = json.loads(get('https://api.tcgdex.net/v2/en/cards/' + urllib.parse.quote(i)))
@@ -50,18 +53,18 @@ def main():
         extra.update({r[0]: r[2] for r in ok if r[2]})
         B.tofile('docs/huellas.bin'); json.dump(meta, open('docs/huellas.json', 'w'), separators=(',', ':')); json.dump(extra, open('docs/imagenes.json', 'w'), separators=(',', ':'))
     print(len(ok), 'nuevas de', len(todo), 'pendientes;', len(meta['ids']), 'en total')
-# marcas.json: dónde va la palabra STAFF en cada carta: [zona (0 abajo a la izquierda, 1 a la derecha, 2 arriba), x, y, margen]; null si va en otro lugar o con otro tamaño
+# marcas.json: dónde va la palabra STAFF en cada carta: [zona (0 abajo a la izquierda, 1 a la derecha, 2 arriba, 3 como 0 pero más alto), x, y, margen]; null si va en otro lugar o con otro tamaño
 def fondos():
     """docs/fondos/<id>.bin: recorte del dibujo original de cada carta que tiene versión Staff. escaner.js lo resta para encontrar la palabra."""
     staff, liga, extra, cat = (load('docs/' + f + '.json', {}) for f in ('staff', 'liga', 'imagenes', 'catalog')); os.makedirs('docs/fondos', exist_ok=True)
     marca = load('marcas.json', {}); row = {cat['sets'][x[0]][0] + '-' + x[1]: x for x in cat['cards']}
     def one(i):
         f = f'docs/fondos/{i}.bin'
-        m = marca.get(i, [0, 12, 19, 6])
+        m = marca.get(i, [3, 13, 16, 5] if any(x.startswith('ligapre') for x in staff[i]) else [0, 12, 19, 6])
         if os.path.exists(f) or not m: return 0
         x = row[i]; s = cat['sets'][x[0]]; o = liga.get(i, []); p = [extra.get(i)] + [o[k] for k in (0, 2, 7) if len(o) > k]; A = []
         us = ([f'https://assets.tcgdex.net/en/{s[5]}/{x[1]}/high.webp'] if s[5] and not i.startswith('liga') else []) + [f'https://tcgplayer-cdn.tcgplayer.com/product/{k}_in_1000x1000.jpg' for k in dict.fromkeys(p) if k]
-        zx, zy = [(10, 136), (170, 136), (6, 40)][m[0]]
+        zx, zy = [(10, 136), (170, 136), (6, 40), (10, 124)][m[0]]
         for u in us:
             try: a = np.asarray(Image.open(io.BytesIO(get(u))).convert('RGB').resize((240, 330), Image.LANCZOS), np.float32)
             except Exception: continue

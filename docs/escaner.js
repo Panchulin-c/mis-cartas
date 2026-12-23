@@ -121,7 +121,7 @@ function shine(px, can, hi, list) {
 /* ---------- marca STAFF ----------
    La palabra es chica y a veces dorada sobre un dibujo recargado. Como ya se sabe qué carta es, se resta su dibujo original
    (fondos/<id>.bin: zona, x, y, margen y un recorte de 64x50 en luz y azul) y se busca STAFF en su lugar, promediando varios cuadros. */
-const ZW = 64, ZH = 50, ZP = 12, ZONES = [[10, 136], [170, 136], [6, 40]], TW = 34, TH = 14, STAFF = .42;
+const ZW = 64, ZH = 50, ZP = 12, ZONES = [[10, 136], [170, 136], [6, 40], [10, 124]], TW = 34, TH = 14, STAFF = .42;
 const TS = Float32Array.from(atob('EQ8QFRcXGBkbHSMdGRkgHR4eGxwhIiQkIRwaGRcXFRMSExQSFh8gHh4kJiYsJCIiJSQlJBwhJigrJyghHB0eHRsXExMVEgTv6AYV/PT4/Pj8GyD5+xwmJxT7/Pb9EwLq6+jwChEUE/fDtbLG99C2s7W2xQwKvbb7Jivxtrq8xPzZra+0zP0VExPdsNgD/w8PCMK8+xMh8Lyy3CYq9K/WDA8b17DQ+wQSFhQX6a/PHCEiKBvJwxYsJ9y7v8QWLPKy7CwqJNWr9iAZFxcVFwrCqNcTICIZy78WLBnC0+S0/S7sssTd6QfYo7jQ5gkWFBIRBsSr4hcoHMvDDS/+t+UGtuIq8ba/wckJ1KWyuM0DExUWFBoHu7UHJR3Hwgsr5rTG2bPOI/W65RwYI9ep4BMSFxQVFwT/CM6x9ycZysIPI9G42Nu5vh/vt+8qJCPar/0cGhsbFxjhwbyzyREjFsu+FxO7ySEq5K4B9bbtKyYk3q38IB4aHBsVBOPM3gEeJRft4B8S2/ErMw7gAgjjAyglJPTdAiUhHBwfFhQYGBkeHBwfKCknIycsLCwpKCgsKywnJiYmISEfICAgHxQVGB8eHB8iIyYmJyUnKikqKyknKyklHyQeHSEeGRocHR0='), c => c.charCodeAt(0) << 24 >> 24); { const m = TS.reduce((a, x) => a + x, 0) / TS.length, d = Math.sqrt(TS.reduce((a, x) => a + (x - m) ** 2, 0) / TS.length); for (let i = 0; i < TS.length; i++) TS[i] = (TS[i] - m) / d; }
 const bgs = new Map();
 const bg = id => { if (!bgs.has(id)) bgs.set(id, fetch(`fondos/${id}.bin`).then(async r => { if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); return { id, z: ZONES[b[0]], at: b.subarray(1, 4), m: b[0] === 1 ? [0, 50] : [14, ZW], a: Float32Array.from(b.subarray(4)) }; }).catch(() => { bgs.delete(id); return null; })); return bgs.get(id); };
@@ -261,7 +261,7 @@ function decide(m, can) {
   if (!m) return '';
   if (can.includes('s')) {
     const s = m.staff; if (s && s.n >= 3 && s.s >= STAFF) return 's';
-    if (m.n < 9 || (s && (s.n < 3 || s.s >= STAFF - .06))) return ''; // antes de decir que no es Staff, mira más cuadros; si queda en duda, que lo confirme la persona
+    if (m.n < 9 || (s && (s.n < 3 || s.s >= STAFF - .16))) return ''; // antes de decir que no es Staff, mira más cuadros; si queda en duda, que lo confirme la persona
     const own = can.replace('s', ''); if (/^[lg]$/.test(own)) return own; can = own; // esa ficha siempre lleva sello
   }
   if (/[lg]/.test(can)) { // primero el sello: no hace falta inclinar la carta para verlo
