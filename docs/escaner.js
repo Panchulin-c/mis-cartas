@@ -114,7 +114,8 @@ function shine(px, can) {
     for (let i = c; i < SN * 3; i += 3) s[i] = s[i] > 248 ? NaN : g * s[i] + b; // quemado: no dice nada del color
   }
   t.seq.push(s); t.mv.push(h); if (t.seq.length > 40) { t.seq.splice(1, 1); t.mv.splice(1, 1); }
-  const m = measure(t), mid = k => t.seals.map(x => x[k]).sort((a, b) => a - b)[t.seals.length >> 1]; m.seal = { l: mid('l'), g: mid('g') }; return m;
+  const m = measure(t), at = (k, q) => t.seals.map(x => x[k]).sort((a, b) => a - b)[t.seals.length * q | 0]; m.seal = { l: at('l', .5), g: at('g', .8) }; // un reflejo puede tapar el regional en varios cuadros
+  return m;
 }
 function measure(t) {
   const n = t.seq.length, art = [], body = [], d = [0, 0];
@@ -135,7 +136,7 @@ function measure(t) {
 }
 /* ---------- sellos de liga ----------
    Siempre el mismo dibujo, en el borde derecho o izquierdo (al pie de la ilustración, o abajo en las energías): se buscan con plantillas de colores. */
-const SEALED = { l: .5, g: .61 }; // medido con fotos simuladas
+const SEALED = { l: .5, g: .63 }; // medido con fotos simuladas
 const STAMPS = [[24, 18, '+/LoBfXvCvvvB/nyCgcCBQD8AQL1CQYAB///BgH+BgL0DAX4Awf5/QTz/fz1A/j1DgkCEAwMDQkJJBcUGhUGFBH3JhvpKiLpAvLzCPf4A/nyCgL6CAcCCAUECwEHCwH0CQH6Bfv1BPv5Awf6CAb6Awb5Avz3+/fyDA0AFBAJDwgHIhEKExEFFRT7JhzrKiHp/fn3AP/7/Pn0AgH2DAH8CQH8CwHzCfzv/Pvy//71/wT3/v3w/gDu9/33/vv39O7tCfsADgYJDgQIIxYMFBQFExQAJh3tJyLp/vr6AQD9DAD+Avv9B/vvFATqEQHzCvnt/fnqBQDy+AHy+P7z+PTr8fLr8PDo8Ov0Bv4ACgUCDwoIJBgLGRMKFRH+Ih7xKiLw8e3o7Ovo7uvl7uvm7efn7OXf7+fk7+rn8ejn8unn6OXm4+Hg5uHg5+Ph6OPm6eLl7ebn7Onr7Ojs7u3u7+3r7ObmAf/tIB/97Ovr6unq6urq6urp6ero6ejnBAUDFxkZD/j5E+zsEe3tEuzsEOvrEOvrEuvsEezuFeztFeztFezuFe3uFOzsF+3u/+vo9vvnsLCxsK+ww8LC/v0ACAQC7e7tMjMyOTg3NRwbKsPHMr7CMb7CMb7CMb7CMb7DMb7DMr7DM77CMb7BMr7BL77DLb7BKOLk6+nis7GzxMXGFxkYMhkXL+TnLu3vNA0LL9ziNQICL/X1Mbq9M7i9M7i9NLe9NLi9NLm9Mri9M7q8M7m9Mri9Mbu+Lr7CK97h6unhysvLMTAwMicmMOjqMsnJL7zAMru+Mbu+LrrBK9PULdzaM7m9M7m9NLi9M7i+L8vPM/P2NAQGL+nuMru/Mbu+Lr7CK97i6ejj2NjXNS4rJ9PUHufkDe3sE+bmGdrdEdjaB9jYIfLxNRkULMzONLi9Mbq9Mb7CNAkKOjw7PTw6ODU0MgUEL77DLb7CKt3g6unhxcDCKezsJNrYBvr7NDM08fDy4+Lh+Pj3CAoJLCwtPD08OigkL7zAMM/RNQEBOjY0PT0+PT49PTo6OTQyLdbWL77CK93f6ungzsrIIdja/t/e7eXl//n76urqMTEyPT09Pj4+PT4+PT49NickLru+Mrq9LNHVOzc0PT0+PT09OTo5OSopKcDGL77CKt7f6eng8PHy/vDzAf39Hx8fFBMTISIjPDw8Pj4+Pj4+Pj4+Pj4+PDc3MgYFMefmK9PXOCMfPDw8Ozo5Ojg4OAoHL7zALb3BK97f6unf5+rpCQkJNjU2Ojo6Pj4+Pj4+Pj4+Pj4/Pj4+Pj4+Pj4+PT4+PD09PDs8PDc3ODIxOzo6NCUkNfPzL73CM7m+Lr7CLN7f6+nftLSz3N3dGhoaODg4PDw9Pj4+Pj4+Pj4+PT09OTk5ODg4PDw8Pj4+Pj4+Pj4+PT4+PT09NSEgLb3AMrm9Mbu+Lb3CK97f6ungr6+vsK+vu728/v7+NDQ0Nzc3Ojo6ODg4IiIi3Nzc1dXVFxcXPDw8Pj4+Pj4+Pj4+Pj4+Ozk2MO7tNL3DLsTKLcTILN7g6unfr6+vr6+vra2ssLCwvLy8yMnJzc7OwcHCsrKyrq2urayuuru6IyMjPj4+Pj4+Pj4+Pj4+PT09NSwqMMvQL/XzLwcHKeDi6urir6+vrq6urKysrayrraysraysraysraysraysraytrayssbGxLS8vPj4+Pj4+Pj4+Pj09PT08Ozo5MObqLgMFLPf3KuDi6uri', 'l'], // Prize Pack (Play! Pokémon)
   [22, 22, 'Av727eDdG/DwI+rnJOjkJunjJenjJunkKeniKurjK+rkLuvlK+rmLenlLuvlLenjLOvlJfHv8+Th8/TlAPjtGRIHA/z09+HeIM7MLbiwKLWvMreuNbavN7WwObSvNbiwOLiwObevObiwPbexQbiwObmvOLuwK8G+C+rq6uPi/gDuGxkLA/Tw+ODfJcjHMbSrOLKoN7OqOLWsMrWwLLqzMMK/NMS+NL+3NLqzObavPLWrQLerPbitN8K5COjl6+Pe/PjvHBYKAffs+ODfJcbDNbOqNrKpN7WuLbu0Jd3XD+Pk/OHg+N/eCeLeJuXfLce9N7uwO7WtO7esOMO5COrm5+Hb+PHkGhULC/ru+eHfJ8rHN7SsO7OsMLm0I+bk59PT9/L3LzM0OTk8EQ0N3tDQHerjKsa9PbmuQLitN8S8B+rk5eLZ9fDfGg8I/vLq+eDhJMnGNbavL7ayJ+Lc4NDSGhgYSk1NTFBRTVBQTU9POTg62cnKHuLdLsC0OLmvMsG9Curp6eHb+vLqFhAG+/Xv9+XkIOXdIN3XF+Tl/ufq29zeSUpLTU5PTk9QTk9RUE9QS01OCQwK6tjVHOrmJ+TaK+DgBfDz5+Pc+PPgFhAG9/nt8Ono7uHkx7vAs6+wrquwBAcJNzg5Tk5OT09RT1BQTk9QOzxAKSwstrK2ta6xv7a339HS9uzv5eHZ9vPlFxAJ+vnu6Ofntbm+q6yzrbG5rbK3/wECHBweSEhITU5PTk5PSUpMHh8gIyYqsrS5rrO5q66yr7K25+Xp6ePe8ufeGA4G+/vy6+rq7OzyAAUFExYa4ufoy8zOJSYlAgIFMDAxOzs+BQUIHx8c5+jrwsfMEhYdBgQK6uzt8u/16OPf+PHfFwsNAAH08O7uPTxARkhJSElLKS4vubq86ertJScmDw0MAgIGIyUoBgQItLe5BAkPSEpLRUpIQEJDBQAE5+Le8e3hGQkN+vns8+/uTE9PTlBQTk9QSktNCw8Qt7m8ur2+4+fn6evww8fKr7K44+frRUVHTlBQT1BQT1FQBwUJ497Z7N7fEQYL/Pbu8+7tTE9PTlBRTlBRTU9QSEtLLCst4+Pjw8PHvL7Dz9DVDQ8RRUhITU5PTlBQT1BQT1BQCQUG4dvX49jXFQoM+/Pr8u/uTE5PTk9QTE5QTE9QTE5PS01OSEpKPj8/Nzo9RklLTE1OTE5PTE9PTU9QTk9QTE9PCQUK4t3Y4trYFggJ+PHp8u7wKywwCAUIHhodCwwNGBobDAsOJiYnCAsMExMSGRkZIiIhJScpCAoLHR8eExQRJyglBQMH4OLX5OrUFgsM9vDk8+vuExUU6Orq/wAC6ert8/X22NjbCAkL09XX9ff82tnazs7S9/b65ebq+fr83t7i5ufqBwMJ4d/Z4ufUFg0M9u/l9OvwJScqQEBAOz9DAQEGGRkaNjo7FRYXMjM2EhYYBwkKICAkJSYnGh4fJikqCwoNGhscCAQJ5N/Z4OjUFw4L++7n8+zt8PDzDg8QGRkevL3A+fn7HR8fwcTFFRUT0tTTxMXJBgkN5ubo5+joAQYIvr/B/Pz+BgEI4d3c4OnUFg4I+e3p6+roGxweFhgaKisrGBocICIlKCgqKywtKSgqISElGRwdLzAxGh4gGh0fMTM0GBgdGx0e7uru5ODg4ufcFQ8KAejj8uLl7Ojn7u3u7unr6+np7Ons6+np7err7Orr7Ovs7urr7e3q6+vq6urp6urr6u3t5efn4uHe4ujd2+DcFQ4H++ji+ejk8ejk9ufm8+vl8Onj9uvl+PHt+PLq+O3p+Orm8+3l9e7h8+7l8ezj7+zi8Oji6+ff5eLd4NzY5eXkGhENGBMPGRQQFxQQFxYQHBgOFRcRFRQVIhsUIBYVIBURGBQPExAJDAoJDQwICwoJEwwKFgwLFwoNFwj7EggCGg4MCQD9', 'l'], // Pokémon League
   // campeonatos regionales: 2011 a 2022, 2023 a 2024, época Diamante y Perla, y desde 2025
@@ -149,7 +150,7 @@ const STAMPS = [[24, 18, '+/LoBfXvCvvvB/nyCgcCBQD8AQL1CQYAB///BgH+BgL0DAX4Awf5/Q
     const m = v.reduce((a, x) => a + x, 0) / v.length, z = Float32Array.from(v, x => x - m); return { w, h, kind, at, z, n: Math.sqrt(z.reduce((a, x) => a + x * x, 0)) };
   });
 function seal(px, h, can) { // mayor parecido con los sellos de liga (l) y de regionales (g), de -1 a 1
-  const best = { l: -1, g: -1 }, y0 = 40, hh = 124;
+  const best = { l: -1, g: -1 }, y0 = 40, hh = 124; let at;
   for (const [x0, x1] of [[74, 120], [0, 32]]) {
     const w = x1 - x0, C = new Float32Array(w * hh * 3);
     for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const [X, Y] = warp(h, (x0 + x + .5) / 120 - .5, (y0 + y + .5) / 165 - .5); for (let c = 0; c < 3; c++) C[(y * w + x) * 3 + c] = bil(px, X, Y, c); }
@@ -159,7 +160,20 @@ function seal(px, h, can) { // mayor parecido con los sellos de liga (l) y de re
       for (let y = 0; y + S.h <= (g ? 75 : hh); y++) for (let x = !g && x0 ? 12 : 0; x + S.w <= w; x++) {
         const p = (y * w + x) * 3; let a = 0, aa = 0, ab = 0, k = 0;
         for (let i = 0; i < o.length; i++) for (let q = p + o[i], e = q + 3; q < e; q++) { const v = C[q]; a += v; aa += v * v; ab += v * S.z[k++]; }
-        const s = ab / (S.n * Math.sqrt(aa - a * a / n + 1e-3)); if (s > best[S.kind]) best[S.kind] = s;
+        const s = ab / (S.n * Math.sqrt(aa - a * a / n + 1e-3)); if (s > best[S.kind]) { best[S.kind] = s; if (g) at = [S, x0 + x, y0 + y]; }
+      }
+    }
+  }
+  // el encuadre nunca es exacto: si el regional queda en duda, prueba ahí mismo algo más grande, chico o girado
+  if (at && best.g > .4 && best.g < .72) {
+    const [S, X0, Y0] = at, n = S.z.length, m = 2, w = S.w + 2 * m, hh = S.h + 2 * m, mx = X0 + S.w / 2, my = Y0 + S.h / 2, C = new Float32Array(w * hh * 3);
+    for (const k of [.94, 1, 1.06]) for (const r of [-.05, 0, .05]) {
+      if (k === 1 && !r) continue; const c = Math.cos(r) * k, q = Math.sin(r) * k;
+      for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const a = x + .5 - w / 2, b = y + .5 - hh / 2, [X, Y] = warp(h, (mx + a * c - b * q) / 120 - .5, (my + a * q + b * c) / 165 - .5); for (let j = 0; j < 3; j++) C[(y * w + x) * 3 + j] = bil(px, X, Y, j); }
+      for (let y = 0; y <= 2 * m; y++) for (let x = 0; x <= 2 * m; x++) {
+        let a = 0, aa = 0, ab = 0, i = 0;
+        for (let p = 0; p < S.at.length; p += 2) for (let t = ((y + S.at[p + 1]) * w + x + S.at[p]) * 3, e = t + 3; t < e; t++) { const v = C[t]; a += v; aa += v * v; ab += v * S.z[i++]; }
+        const s = ab / (S.n * Math.sqrt(aa - a * a / n + 1e-3)); if (s > best.g) best.g = s;
       }
     }
   }
@@ -171,8 +185,9 @@ const sealed = (m, can) => ['l', 'g'].filter(k => can.includes(k)).map(k => [k, 
 function decide(m, can) {
   if (!m) return '';
   if (/[lg]/.test(can)) { // primero el sello: no hace falta inclinar la carta para verlo
-    const [k, over] = sealed(m.seal, can); if (m.n < 4 || (over >= -.08 && over < 0 && m.n < 14)) return '';
+    const [k, over] = sealed(m.seal, can); if (m.n < 4 || (over < 0 && m.n < 14 && (over >= -.08 || can.includes('g')))) return ''; // antes de descartar un sello, mira más cuadros
     if (over >= 0 && k === 'g') return 'g';
+    if (over < 0 && can.includes('g') && m.seal.g - SEALED.g >= -.07) return ''; // casi parece regional: que lo confirme la persona, porque cambia mucho el precio
     if (over >= 0) return !can.includes('m') ? 'l' : m.n >= 5 && Math.max(m.art, m.body) > 7 ? 'm' : m.n >= 12 && m.tilt > .1 && Math.max(m.art, m.body) < 3.5 ? 'l' : '';
     can = can.replace(/[lmg]/g, ''); if (can.length === 1) return can;
   }
