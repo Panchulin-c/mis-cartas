@@ -2,7 +2,8 @@
 /* Mis cartas. Todo se guarda primero en el equipo (IndexedDB) y luego se sincroniza con
    db.json en un repositorio privado de GitHub. Catálogo y precios vienen de TCGdex.
    Registros: mov  {kind: add|sale|trade|buy, out:[{c,v,g,k,q}], in:[...], cash, cur, date, note}
-              deck {name, lines:[{c,q}|{n,q}]}   game {deck, opp, res: W|L|T, first, date, note}
+              deck {name, lines:[{c,q}|{n,q}]}   game {deck, opp, res: W|L|T, first, date, note, tour, rd}  tour y rd: torneo y ronda
+              tour {name, kind, date, place, deck | dname, pos, n, w,l,t_, pts, fee, prize, cur, note}  torneo; w,l,t_ (empates; t es la hora del registro) solo si no se anotaron rondas
               mp   {val, cur}  mi precio para una carta, versión e idioma
               val  {val, n, cur}  cuánto valía la colección ese día   wish {c, max, cur}  carta que busco y hasta cuánto pagaría
               binder {name, cols, rows, pages, set, color}  carpeta     slot {b, i, c,v,g,k}  carta en el bolsillo i de la carpeta b
@@ -635,22 +636,18 @@ const VIEWS = {
     }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.', '<button data-a="dsub" data-v="meta">Ver mazos recomendados</button>')}`;
   },
   games() {
+    const top = `<div class="seg subs three">${[['log', 'Partidas'], ['tour', 'Torneos'], ['stats', 'Estadísticas']].map(([k, t]) => `<button data-a="gsub" data-v="${k}" class="${gv.sub === k ? 'on' : ''}" aria-pressed="${gv.sub === k}">${t}</button>`).join('')}</div>`;
+    if (gv.sub === 'tour') return gv.id ? tourPage() : top + tourList(); if (gv.sub === 'stats') return top + statsHtml();
     const decks = all('deck').sort((a, b) => a.name.localeCompare(b.name)), games = all('game').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-    if (!decks.length) return empty('Para marcar partidas, crea primero un mazo. Basta con el nombre.', '<button class="pri" data-a="deck" data-id="">Nuevo mazo</button>');
+    if (!decks.length) return top + empty('Para marcar partidas, crea primero un mazo. Basta con el nombre.', '<button class="pri" data-a="deck" data-id="">Nuevo mazo</button>');
     if (!decks.some(d => d.id === g.deck)) g.deck = decks[0].id;
-    const seen = new Map(); for (const x of games) seen.set(x.opp, (seen.get(x.opp) || 0) + 1);
-    const opps = [...seen].filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
-    for (const d of metaAll()) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
     const mine = games.filter(x => x.deck === g.deck), t = tally(mine), vs = new Map();
     for (const x of mine) { const k = x.opp || 'Sin anotar'; if (!vs.has(k)) vs.set(k, []); vs.get(k).push(x); }
     const turn = f => { const r = tally(mine.filter(x => x.first === f)); return r.n ? `${r.pct}% (${r.n})` : '—'; };
-    return `<div class="log"><div class="chips" aria-label="Mi mazo">${decks.map(d => `<button data-a="gdeck" data-id="${esc(d.id)}" class="${d.id === g.deck ? 'on' : ''}">${esc(d.name)}</button>`).join('')}</div>
-    <label>Mazo rival<input id="opp" value="${esc(g.opp)}" placeholder="Escribe o toca uno" autocomplete="off"></label>
-    ${opps.length ? `<div class="chips">${opps.map(o => `<button data-a="opp" data-v="${esc(o)}" class="${o === g.opp ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>` : ''}
-    <div class="seg"><button data-a="first" data-v="1" class="${g.first === true ? 'on' : ''}">Partí primero</button><button data-a="first" data-v="0" class="${g.first === false ? 'on' : ''}">Partí segundo</button></div>
-    <div class="res"><button class="w" data-a="game" data-v="W">Gané</button><button class="l" data-a="game" data-v="L">Perdí</button><button class="d" data-a="game" data-v="T">Empate</button></div></div>
+    return top + `<div class="log"><div class="chips" aria-label="Mi mazo">${decks.map(d => `<button data-a="gdeck" data-id="${esc(d.id)}" class="${d.id === g.deck ? 'on' : ''}">${esc(d.name)}</button>`).join('')}</div>
+    ${logPanel(games)}</div>
     <div class="cols"><section><h2>${esc(recs.get(g.deck).name)}</h2>${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>${t.w} ganadas, ${t.l} perdidas, ${t.t} empates<br><span class="dim">Partiendo primero ${turn(true)} · segundo ${turn(false)}${streak(mine)}</span></p></div>${[...vs].sort((a, b) => b[1].length - a[1].length).map(([k, x]) => { const r = tally(x); return `<div class="row"><div class="t">${esc(k)}${meter(r)}</div><span class="num">${r.w}-${r.l}-${r.t}</span><b class="num">${r.pct}%</b></div>`; }).join('')}` : '<p class="dim">Todavía no hay partidas con este mazo.</p>'}</section>
-    <section><h2>Últimas partidas</h2>${games.slice(0, 30).map(x => `<div class="row"><span class="tag ${x.res === 'W' ? 'win' : x.res === 'L' ? 'loss' : ''}">${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[x.res]}</span><button class="t" data-a="gedit" data-id="${esc(x.id)}">${esc(x.opp || 'Rival sin anotar')}<small>${esc(recs.get(x.deck)?.name || '')} · ${esc(fecha(x.date))}${x.note ? ' · ' + esc(x.note) : ''}</small></button></div>`).join('') || '<p class="dim">Nada por ahora.</p>'}</section></div>`;
+    <section><h2>Últimas partidas</h2>${games.slice(0, 30).map(x => gameRow(x, [deckOf(x), recs.get(x.tour)?.name, fecha(x.date), x.note])).join('') || '<p class="dim">Nada por ahora.</p>'}</section></div>`;
   },
 };
 const fecha = d => new Date(d + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: d.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' });
@@ -668,6 +665,85 @@ function deckStat(d) { // cuenta como tuya cualquier edición con el mismo nombr
     l.c && need.set(l.c, l.q - use); if (l.c) { miss += l.q - use; cost += (l.q - use) * p; }
   }
   return { n, val, miss, cost, need };
+}
+
+/* ---------- torneos en los que jugué y estadísticas ---------- */
+const TK = { liga: 'Liga', chal: 'League Challenge', cup: 'League Cup', pre: 'Prerelease', reg: 'Regional', esp: 'Evento especial', int: 'Internacional', mun: 'Mundial', net: 'En línea', otro: 'Otro' };
+const gv = { sub: 'log', id: '', f: { on: 'all', t: 'all', deck: '' } };
+const deckOf = x => recs.get(x.deck)?.name || (x.tour && recs.get(x.tour)?.dname) || x.dname || 'Mazo sin anotar', wlt = r => `${r.w}-${r.l}-${r.t}`, isBye = x => x.opp === 'Bye';
+function logPanel(games) { // rival, turno y resultado: lo usan las partidas sueltas y las rondas de un torneo
+  const seen = new Map(); for (const x of games) if (!isBye(x)) seen.set(x.opp, (seen.get(x.opp) || 0) + 1);
+  const opps = [...seen].filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
+  for (const d of metaAll()) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
+  return `<label>Mazo rival<input id="opp" value="${esc(g.opp)}" placeholder="Escribe o toca uno" autocomplete="off"></label>
+    ${opps.length ? `<div class="chips">${opps.map(o => `<button data-a="opp" data-v="${esc(o)}" class="${o === g.opp ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>` : ''}
+    <div class="seg"><button data-a="first" data-v="1" class="${g.first === true ? 'on' : ''}">Partí primero</button><button data-a="first" data-v="0" class="${g.first === false ? 'on' : ''}">Partí segundo</button></div>
+    <div class="res"><button class="w" data-a="game" data-v="W">Gané</button><button class="l" data-a="game" data-v="L">Perdí</button><button class="d" data-a="game" data-v="T">Empate</button></div>`;
+}
+const gameRow = (x, sub) => `<div class="row"><span class="tag ${x.res === 'W' ? 'win' : x.res === 'L' ? 'loss' : ''}">${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[x.res]}</span><button class="t" data-a="gedit" data-id="${esc(x.id)}">${esc(x.opp || 'Rival sin anotar')}<small>${esc(sub.filter(Boolean).join(' · '))}</small></button></div>`;
+const roundsOf = id => all('game').filter(x => x.tour === id).sort((a, b) => (a.rd || 0) - (b.rd || 0) || a.id.localeCompare(b.id));
+const fake = r => ['W', 'L', 'T'].flatMap(k => Array(Math.min(99, r[{ W: 'w', L: 'l', T: 't_' }[k]] || 0)).fill({ res: k, deck: r.deck, dname: r.dname, opp: '', first: null, date: r.date, tour: r.id })); // resultado total anotado sin detallar rondas
+function tourTally(r) { const l = roundsOf(r.id); return tally(l.length ? l : fake(r)); }
+const tours = () => all('tour').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+const posTxt = r => r.pos ? `${r.pos}.º${r.n ? ` de ${r.n}` : ''}` : r.n ? `${r.n} jugadores` : '', net = r => convert((r.prize || 0) - (r.fee || 0), r.cur || 'CLP') || 0;
+function tourList() {
+  const l = tours(); return `<div class="tools"><button class="pri" data-a="touredit" data-id="">Anotar torneo</button></div>${l.length ? `<div class="decks">${l.slice(0, limit).map(r => { const t = tourTally(r); return `<button class="deck" data-a="tour" data-id="${esc(r.id)}"><strong>${esc(r.name)}</strong><span>${esc([fecha(r.date), r.place].filter(Boolean).join(' · '))}</span><span>${esc(deckOf(r))}</span><span class="num">${[posTxt(r) && `<b>${posTxt(r)}</b>`, t.n ? wlt(t) : 'Sin rondas'].filter(Boolean).join(' · ')}</span>${t.n ? meter(t) : ''}</button>`; }).join('')}</div>${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}` : empty('Anota cada torneo con su fecha, lugar y mazo. Puedes marcar las rondas mientras juegas, o poner solo el resultado de uno que ya pasó.')}`;
+}
+function tourPage() {
+  const r = recs.get(gv.id); if (!r || r.del) { gv.id = ''; return VIEWS.games(); } const l = roundsOf(r.id), t = tourTally(r), info = [[fecha(r.date), 'Fecha'], [r.place, 'Lugar'], [TK[r.kind], 'Tipo'], [deckOf(r), 'Mazo'], [posTxt(r), r.pos ? 'Puesto' : 'Asistencia'], [r.pts, 'Puntos'], [r.fee && money(r.fee, r.cur), 'Inscripción'], [r.prize && money(r.prize, r.cur), 'Premios'], [r.note, 'Nota']].filter(x => x[0]);
+  return `<div class="bkh"><button data-a="tourback" aria-label="Volver a mis torneos">‹</button><div><h1>${esc(r.name)}</h1><p class="dim num">${t.n ? `${wlt(t)} · ${t.pct}% ganadas` : 'Marca tu primera ronda'}</p></div><button data-a="touredit" data-id="${esc(r.id)}">Editar</button></div>
+  <div class="cols"><section><div class="log"><h2 style="margin:0">Ronda ${l.length + 1}</h2>${logPanel(all('game'))}<button data-a="bye">Bye (pasé sin jugar)</button></div>${!r.pos ? `<div class="note" style="margin-top:16px"><span>¿Terminó? Anota en qué puesto quedaste.</span><button data-a="touredit" data-id="${esc(r.id)}">Anotar puesto</button></div>` : ''}</section>
+  <section><h2>Rondas</h2>${l.map((x, i) => gameRow(x, [`Ronda ${i + 1}`, x.first === true ? 'partí primero' : x.first === false ? 'partí segundo' : '', x.note])).join('') || `<p class="dim">${t.n ? 'Anotaste solo el resultado total. Si marcas rondas, se usarán esas.' : 'Nada por ahora.'}</p>`}<dl>${info.map(([v, k]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section></div>`;
+}
+function drawTour() {
+  const r = cur.r, D = all('deck').sort((a, b) => a.name.localeCompare(b.name)), has = roundsOf(r.id).length, num = (id, v, t, x = '') => `<label>${t}<input id="${id}" type="number" inputmode="numeric" min="0" value="${v || ''}" ${x}></label>`, other = !r.deck && (r.dname || !D.length);
+  if (r.deck && !D.some(d => d.id === r.deck) && recs.get(r.deck)) D.push(recs.get(r.deck));
+  sheet(`${head(cur.isNew ? 'Anotar torneo' : 'Editar torneo')}<div class="two"><label>Tipo<select id="tkind">${opts(TK, r.kind)}</select></label><label>Fecha<input id="tdate" type="date" value="${esc(r.date)}"></label></div>
+  <label>Dónde<input id="tplace" list="places" value="${esc(r.place)}" placeholder="Tienda o ciudad" autocomplete="off"></label><datalist id="places">${[...new Set(tours().map(x => x.place).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+  <label>Mazo con el que fui<select id="tdeck">${D.map(d => `<option value="${esc(d.id)}"${d.id === r.deck ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}<option value=""${other ? ' selected' : ''}>Otro mazo</option></select></label>
+  <label id="tdnl"${other ? '' : ' hidden'}>Nombre del mazo<input id="tdn" list="dnames" value="${esc(r.dname)}" autocomplete="off"></label><datalist id="dnames">${[...new Set(metaAll().map(d => d.name))].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+  <label>Nombre (opcional)<input id="tname" value="${esc(cur.isNew || r.name === TK[r.kind] ? '' : r.name)}" placeholder="Ej.: Copa de diciembre" autocomplete="off"></label>
+  <div class="two tri">${num('tpos', r.pos, 'Puesto')}${num('tn', r.n, 'Jugadores')}${num('tpts', r.pts, 'Puntos')}</div>
+  ${has ? '' : `<p class="dim">Si no vas a marcar las rondas una por una, pon el resultado total:</p><div class="two tri">${num('tw', r.w, 'Ganadas', 'max="99"')}${num('tl', r.l, 'Perdidas', 'max="99"')}${num('tt', r.t_, 'Empates', 'max="99"')}</div>`}
+  <div class="two">${num('tfee', r.fee, `Inscripción (${esc(r.cur)})`)}${num('tprize', r.prize, `Valor de los premios (${esc(r.cur)})`)}</div><label>Nota<input id="tnote" value="${esc(r.note)}"></label>
+  <button class="pri" data-a="savetour">Guardar torneo</button>${cur.isNew ? '' : `<button class="loss" data-a="deltour">Eliminar torneo${has ? ' y sus rondas' : ''}</button>`}`);
+}
+const TOUR = {
+  gsub: e => { gv.sub = e.v; gv.id = ''; limit = 120; render(); scrollTo(0, 0); }, tour: e => { gv.sub = 'tour'; gv.id = e.id; g.opp = ''; g.first = null; render(); scrollTo(0, 0); }, tourback: () => { gv.id = ''; render(); },
+  touredit: e => { const x = recs.get(e.id), last = tours()[0]; cur = { k: 'tour', isNew: !x, r: x ? { ...x } : { id: uid(), type: 'tour', name: '', kind: last?.kind || 'liga', date: today(), place: last?.place || '', deck: recs.get(g.deck) && !recs.get(g.deck).del ? g.deck : all('deck')[0]?.id || '', dname: '', pos: 0, n: 0, w: 0, l: 0, t_: 0, pts: 0, fee: 0, prize: 0, cur: conf().cur, note: '' } }; drawTour(); },
+  savetour: () => {
+    const v = id => $('#' + id)?.value.trim() || '', n = id => Math.max(0, parseInt(v(id)) || 0), o = cur.r, r = { ...o, kind: v('tkind'), date: v('tdate') || today(), place: v('tplace'), deck: v('tdeck'), dname: v('tdeck') ? '' : v('tdn'), pos: n('tpos'), n: n('tn'), pts: n('tpts'), fee: n('tfee'), prize: n('tprize'), note: v('tnote') };
+    r.name = v('tname') || TK[r.kind]; if ($('#tw')) Object.assign(r, { w: Math.min(99, n('tw')), l: Math.min(99, n('tl')), t_: Math.min(99, n('tt')) });
+    if (r.pos && r.n && r.pos > r.n) return toast('El puesto no puede ser mayor que la cantidad de jugadores');
+    const isNew = cur.isNew; close(); if (isNew) { gv.sub = 'tour'; gv.id = r.id; }
+    putAll([r, ...roundsOf(r.id).filter(x => x.deck !== r.deck || x.date !== r.date).map(x => ({ ...x, deck: r.deck, date: r.date }))], 'Torneo guardado'); if (isNew) scrollTo(0, 0);
+  },
+  deltour: () => { const r = recs.get(cur.r.id); close(); gv.id = ''; putAll([r, ...roundsOf(r.id)].map(x => ({ ...x, del: 1 })), 'Torneo eliminado'); },
+  bye: () => { g.opp = 'Bye'; g.first = null; ACT.game({ v: 'W' }); },
+};
+function statsHtml() {
+  const f = gv.f, from = f.t === 'y' ? today().slice(0, 4) + '-01-01' : f.t === 'all' ? '' : new Date(Date.now() - f.t * 864e5).toLocaleDateString('sv');
+  const every = [...all('game').filter(x => !isBye(x)), ...tours().filter(r => !roundsOf(r.id).length).flatMap(fake)], names = [...new Set([...every, ...tours()].map(deckOf))].sort((a, b) => a.localeCompare(b));
+  if (!every.length && !tours().length) return empty('Cuando marques partidas o torneos, aquí verás cuánto ganas, con qué mazo te va mejor y contra quién te cuesta más.');
+  if (f.deck && !names.includes(f.deck)) f.deck = '';
+  const ok = x => x.date >= from && (!f.deck || deckOf(x) === f.deck), L = every.filter(x => ok(x) && (f.on === 'all' || !!x.tour === (f.on === 'tour'))).sort((a, b) => b.date.localeCompare(a.date) || (b.rd || 0) - (a.rd || 0) || (b.id || '').localeCompare(a.id || '')), T = f.on === 'free' ? [] : tours().filter(ok), t = tally(L);
+  const group = (l, key) => { const m = new Map(); for (const x of l) { const k = key(x); if (k) (m.get(k) || m.set(k, []).get(k)).push(x); } return [...m].map(([k, x]) => ({ k, x, r: tally(x) })).sort((a, b) => b.r.n - a.r.n); };
+  const row = (k, r, small) => `<div class="row"><div class="t">${esc(k)}${small ? `<small>${esc(small)}</small>` : ''}${r.n ? meter(r) : ''}</div>${r.n ? `<span class="num">${wlt(r)}</span><b class="num">${r.pct}%</b>` : '<span class="dim">Sin rondas</span>'}</div>`;
+  const best = l => { const p = l.filter(r => r.pos).sort((a, b) => a.pos - b.pos || b.n - a.n)[0]; return p && `mejor puesto ${posTxt(p)}`; }, cnt = n => `${n} ${n === 1 ? 'torneo' : 'torneos'}`;
+  const tourRows = key => { const m = new Map(); for (const r of T) { const k = key(r); if (k) (m.get(k) || m.set(k, []).get(k)).push(r); } return [...m].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const ids = new Set(l.map(r => r.id)); return row(k, tally(L.filter(x => ids.has(x.tour))), [cnt(l.length), best(l)].filter(Boolean).join(' · ')); }).join(''); };
+  const decks = group(L, deckOf), extra = [...new Set(T.map(deckOf))].filter(k => !decks.some(d => d.k === k)), vs = group(L, x => x.opp), sure = vs.filter(v => v.r.n >= 3).sort((a, b) => b.r.pct - a.r.pct || b.r.n - a.r.n), hi = sure[0], lo = sure.at(-1);
+  const top = T.filter(r => r.pos).sort((a, b) => a.pos - b.pos || b.n - a.n)[0], pts = T.reduce((s, r) => s + (r.pts || 0), 0), cash = T.some(r => r.fee || r.prize) ? T.reduce((s, r) => s + net(r), 0) : null;
+  const tile = (v, k) => `<div class="stat"><b class="num">${v}</b><span>${k}</span></div>`, turn = v => tally(L.filter(x => x.first === v)), t1 = turn(true), t2 = turn(false);
+  const ms = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); const k = d.toLocaleDateString('sv').slice(0, 7); return { t: d.toLocaleDateString('es-CL', { month: 'short' }), r: tally(L.filter(x => x.date.startsWith(k))) }; });
+  return `<div class="tools flt3"><select id="fon" aria-label="Qué partidas">${opts({ all: 'Todo', tour: 'Solo torneos', free: 'Solo práctica' }, f.on)}</select><select id="fti" aria-label="Período">${opts({ all: 'Desde siempre', y: 'Este año', 90: 'Últimos 3 meses', 30: 'Último mes' }, f.t)}</select><select id="fdk" aria-label="Mazo"><option value="">Todos los mazos</option>${names.map(n => `<option${n === f.deck ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+  ${!L.length && !T.length ? empty('No hay partidas con estos filtros.') : `${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>ganadas en ${t.n} ${t.n === 1 ? 'partida' : 'partidas'}<br><span class="dim num">${t.w} ganadas, ${t.l} perdidas, ${t.t} empates${L.some(x => !x.id) ? '' : streak(L)}</span></p></div>` : ''}
+  ${T.length ? `<div class="stats">${tile(T.length, T.length === 1 ? 'torneo jugado' : 'torneos jugados')}${top ? tile(posTxt(top), `mejor puesto, ${esc(top.name)}`) : ''}${top ? tile(T.filter(r => r.pos && r.pos <= 8).length, 'veces en top 8') : ''}${pts ? tile(pts, 'puntos ganados') : ''}${cash != null ? tile(money(Math.abs(cash)), cash < 0 ? 'gastado, descontando premios' : 'ganado, descontando inscripciones') : ''}</div>` : ''}
+  ${hi && hi !== lo ? `<div class="stats">${tile(esc(hi.k), `tu mejor cruce, ${hi.r.pct}% en ${hi.r.n}`)}${tile(esc(lo.k), `el que más te cuesta, ${lo.r.pct}% en ${lo.r.n}`)}</div>` : ''}
+  ${ms.filter(m => m.r.n).length > 1 ? `<h2>Porcentaje ganado por mes</h2><div class="bars" role="img" aria-label="${esc(ms.filter(m => m.r.n).map(m => `${m.t} ${m.r.pct}% de ${m.r.n}`).join(', '))}">${ms.map(m => `<div title="${esc(m.t)}: ${m.r.n ? `${m.r.pct}%, ${wlt(m.r)}` : 'sin partidas'}"><span class="num">${m.r.n ? m.r.pct + '%' : ''}</span><i style="height:${m.r.n ? Math.max(3, m.r.pct) : 0}%"></i><span class="dim">${esc(m.t)}<br>${m.r.n || '–'}</span></div>`).join('')}</div><p class="dim">Abajo, cuántas partidas jugaste cada mes.</p>` : ''}
+  <div class="cols"><section><h2>Por mazo</h2>${decks.map(d => { const l = T.filter(r => deckOf(r) === d.k); return row(d.k, d.r, l.length ? [cnt(l.length), best(l)].filter(Boolean).join(' · ') : ''); }).join('')}${extra.map(k => { const l = T.filter(r => deckOf(r) === k); return row(k, tally([]), [cnt(l.length), best(l)].filter(Boolean).join(' · ')); }).join('')}
+  ${t1.n + t2.n ? `<h2>Según quién parte</h2>${t1.n ? row('Partiendo primero', t1) : ''}${t2.n ? row('Partiendo segundo', t2) : ''}` : ''}</section>
+  <section>${vs.length ? `<h2>Contra cada mazo</h2>${vs.slice(0, 20).map(v => row(v.k, v.r)).join('')}` : ''}</section></div>
+  ${T.length ? `<div class="cols"><section><h2>Por tipo de torneo</h2>${tourRows(r => TK[r.kind])}</section><section>${T.some(r => r.place) ? `<h2>Por lugar</h2>${tourRows(r => r.place)}` : ''}</section></div>` : ''}`}`;
 }
 
 /* ---------- mazos recomendados (torneos en línea de Limitless, docs/meta.json) ---------- */
@@ -846,7 +922,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=15');
+    scan.w = new Worker('escaner.js?v=16');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -997,8 +1073,9 @@ const pull = () => { // conserva lo escrito antes de redibujar
   if (cur?.k === 'deck') cur.r.name = $('#dname').value;
 };
 const ACT = {
-  tab: e => { const go = () => { if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  tab: e => { const go = () => { if (tab === e.v && tab === 'games') { gv.id = ''; }
+    if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1052,8 +1129,8 @@ const ACT = {
   opp: e => { g.opp = g.opp === e.v ? '' : e.v; render(); },
   first: e => { const v = e.v === '1'; g.first = g.first === v ? null : v; render(); },
   game: e => {
-    const typed = g.opp.trim(), known = all('game').find(x => norm(x.opp) === norm(typed));
-    const r = { id: uid(), type: 'game', deck: g.deck, opp: known?.opp || typed, res: e.v, first: g.first, date: today(), note: '' };
+    const typed = g.opp.trim(), known = all('game').find(x => norm(x.opp) === norm(typed)), T = tab === 'games' && gv.sub === 'tour' && recs.get(gv.id);
+    const r = { id: uid(), type: 'game', deck: T ? T.deck : g.deck, opp: known?.opp || typed, res: e.v, first: g.first, date: T ? T.date : today(), note: '', ...T ? { tour: T.id, rd: Math.max(0, ...roundsOf(T.id).map(x => x.rd || 0)) + 1 } : {} };
     g.first = null; g.opp = ''; document.activeElement?.blur(); put(r, `${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[e.v]}${r.opp ? ' contra ' + r.opp : ''}`);
   },
   gedit: e => {
@@ -1124,6 +1201,8 @@ document.addEventListener('change', e => {
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }
+  if (id === 'tdeck') { $('#tdnl').hidden = !!v; if (!v) $('#tdn').focus(); }
+  if (/^f(on|ti|dk)$/.test(id)) { gv.f[{ fon: 'on', fti: 't', fdk: 'deck' }[id]] = v; render(); }
   if (id === 'sort') { sort = v; render(); } if (id === 'msort') { msort = v; render(); }
   if (id === 'setf') { setF = v; render(); }
   if (id === 'langf') { langF = v; render(); }
