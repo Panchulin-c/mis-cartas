@@ -28,8 +28,8 @@ def main():
         if o[5]: # ficha propia: huella normal, salvo que repita la imagen de otra carta
             if o[5] == 1 and i not in have: todo.append((i, o[0], None, None))
             continue
-        for k, n in (('l', o[0]), ('m', o[2])):
-            if o[4] and n and i + '|' + k not in have and (k == 'l' or n != o[0]): todo.append((i + '|' + k, n, None, None))
+        for k, n in (('l', o[0]), ('m', o[2]), ('g', o[7] if len(o) > 7 else 0)):
+            if (o[4] or k == 'g') and n and i + '|' + k not in have and (k != 'm' or n != o[0]): todo.append((i + '|' + k, n, None, None))
     def one(t):
         i, g, s, x = t
         try:
