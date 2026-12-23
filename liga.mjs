@@ -3,6 +3,7 @@
 //     sello: 1 Prize Pack de Play! Pokémon, 2 Pokémon League, 3 campeonato regional (solo en fichas propias), 0 otro que la cámara no reconoce
 //     propia: 0 es una versión de una carta normal; 1 o 2, carta con ficha propia (2: misma imagen que otra, o Staff: no se usa para reconocer)
 // - agrega a docs/catalog.json las que no existen en ninguna expansión: energías, promos, medallas, premios y Staff.
+// - docs/staff.json: { idCarta: [fichas Staff de esa misma carta] }, para que el escáner pase de una a otra al ver la marca STAFF
 import fs from 'node:fs';
 const read = (f, d) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d;
 const cat = read('docs/catalog.json'), OWN = 'docs/liga-cartas.json';
@@ -25,12 +26,12 @@ const by = new Map(), names = {};
 for (const c of cat.cards) { const s = cat.sets[c[0]]; if (s[0].startsWith('ja:')) continue; const o = { id: s[0] + '-' + c[1], en: nz(c[2]).replace(/^basic/, ''), set: s[0], n: s[3] }, k = num(c[1]); by.has(k) ? by.get(k).push(o) : by.set(k, [o]); if (c[3]) { const t = (names[c[2]] ||= {}), v = c[3] + '|' + (c[5] || ''); t[v] = (t[v] || 0) + (c[5] ? 1.5 : 1); } }
 const trans = en => (Object.entries(names[en] || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || '|').split('|');
 const FIX = { 498192: '014/202' }, SEAL = read('sellos.json', {}), PROMO = /^(swshp|svp|mep|sve|mee|xyp|bwp|smp|hgssp|dpp)$/;
-const sealOf = (g, p) => SEAL[p.productId] ?? (regional(p) ? 3 : g === 0 ? 1 : /pokemon league|league (cup|challenge)/i.test(p.name) ? 2 : 0);
-const staff = p => /staff/i.test(p.name), regional = p => /regional/i.test(p.name) && !/\[(?!cyrus|professor)/i.test(p.name) && !staff(p);
+const sealOf = (g, p) => SEAL[p.productId] ?? (/regional/i.test(p.name) ? 3 : g === 0 ? 1 : /pokemon league|league (cup|challenge)/i.test(p.name) ? 2 : 0);
+const staff = p => /\[staff\]/i.test(p.name), regional = p => /regional/i.test(p.name) && !/\[(?!cyrus|professor)/i.test(p.name);
 const side = p => /\[|championship|staff|place/i.test(p.name) ? 1 : 0; // premio o Staff: nunca es "la" versión de liga
 const label = p => p.name.replace(/^[^([]*?(?= \(| \[|$)/, '').replace(/ - [\w/]+ ?/g, ' ').replace(/[()[\]]/g, ' ').replace(/Prize Pack Series (\w+)/, 'Prize Pack serie $1').replace(/Unnumbered/g, 'sin número').replace(/D\/P Style/, 'estilo Diamante y Perla').replace(/HGSS Style/, 'estilo HGSS').replace(/Non-Holo/, 'no holo').replace(/Play! Pokemon/g, 'Play! Pokémon').replace(/Pokemon League/g, 'Pokémon League')
   .replace(/1st Place/, '1.er lugar').replace(/2nd Place/, '2.º lugar').replace(/3rd Place/, '3.er lugar').replace(/4th Place/, '4.º lugar').replace(/Winner/, 'Ganador').replace(/\s+/g, ' ').trim();
-const out = {}, own = [[], []]; let base = 0;
+const out = {}, own = [[], []], staffs = [], ownBy = {}; let base = 0;
 data.forEach(([prods, prices], g) => {
   const usd = {}; for (const p of prices) (usd[p.productId] ||= {})[p.subTypeName] = p.marketPrice ?? p.midPrice ?? 0;
   prods = prods.filter(p => !/^(code card|play! pokemon prize pack|.*\b(booster|box|bundle)\b)/i.test(p.name)).sort((a, b) => side(a) - side(b) || sealOf(g, b) - sealOf(g, a) || a.productId - b.productId);
@@ -55,10 +56,13 @@ data.forEach(([prods, prices], g) => {
     const [es, pt] = trans(nm), type = ext('Card Type'), n = own[g ? 1 : 0];
     const set = g ? 'liga' : 'ligapp', vb = u.Normal != null || (plain == null && holo == null) ? 1 | (holo != null ? 2 : 0) : holo != null ? 2 : 4;
     out[`${set}-${id}`] = [id, plain ?? holo ?? 0, plain != null && holo != null ? id : 0, plain != null && holo != null ? holo : 0, seal, known || staff(p) ? 2 : 1, g];
+    { const k = nz(nm) + '|' + (nums[0] || '').replace(/^0+/, ''); if (staff(p)) staffs.push([`${set}-${id}`, hits.length === 1 ? hits[0].id : '', k]); else ownBy[k] ||= `${set}-${id}`; }
     n.push(['Promo', /energy/i.test(type) || /energy$/i.test(nm) ? 'Energy' : cat.types.includes(type) ? type : /item|supporter|stadium|tool|trainer/i.test(type) ? 'Trainer' : '', String(id), nm, es && es !== nm ? es : 0, 0, pt || 0, 7, vb, 0, -1, label(p) || (g === 2 ? 'Programa de profesores' : g ? 'Liga' : 'Prize Pack'), /\d/.test(nums[0] || '') ? nums[0].replace(/^0+(?=\d)/, '') : 0]);
   }
 });
 for (const o of Object.values(out)) if (!o[5] && !o[0] && o[2]) { o[0] = o[2]; o[1] = o[3]; o[2] = o[3] = 0; } // solo existe en holo: una sola versión
+const twin = {}; for (const [id, card, k] of staffs) { const b = card || ownBy[k]; if (b) (twin[b] ||= []).push(id); else { console.log('Staff sin carta normal:', id); out[id][5] = 1; } }
+fs.writeFileSync('docs/staff.json', JSON.stringify(twin));
 const sets = [[['liga', 'League & Tournament', 'Liga y torneos', 0, 'LIGA', '', 0, '2016-06-01'], own[1]], [['ligapp', 'Prize Pack Energies & Promos', 'Liga: Prize Pack', 0, 'PRIZE', '', 0, '2022-11-30'], own[0]]].filter(x => x[1].length);
 fs.writeFileSync('docs/liga.json', JSON.stringify(out)); fs.writeFileSync(OWN, JSON.stringify(sets)); save(sets);
 const v = Object.values(out); console.log(v.filter(o => !o[5]).length, 'cartas normales con versión de liga;', own[0].length + own[1].length, 'con ficha propia; sellos', [0, 1, 2].map(k => v.filter(o => o[4] === k).length).join('/'));

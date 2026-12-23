@@ -50,4 +50,25 @@ def main():
         extra.update({r[0]: r[2] for r in ok if r[2]})
         B.tofile('docs/huellas.bin'); json.dump(meta, open('docs/huellas.json', 'w'), separators=(',', ':')); json.dump(extra, open('docs/imagenes.json', 'w'), separators=(',', ':'))
     print(len(ok), 'nuevas de', len(todo), 'pendientes;', len(meta['ids']), 'en total')
-if __name__ == '__main__': main()
+# marcas.json: dónde va la palabra STAFF en cada carta: [zona (0 abajo a la izquierda, 1 a la derecha, 2 arriba), x, y, margen]; null si va en otro lugar o con otro tamaño
+def fondos():
+    """docs/fondos/<id>.bin: recorte del dibujo original de cada carta que tiene versión Staff. escaner.js lo resta para encontrar la palabra."""
+    staff, liga, extra, cat = (load('docs/' + f + '.json', {}) for f in ('staff', 'liga', 'imagenes', 'catalog')); os.makedirs('docs/fondos', exist_ok=True)
+    marca = load('marcas.json', {}); row = {cat['sets'][x[0]][0] + '-' + x[1]: x for x in cat['cards']}
+    def one(i):
+        f = f'docs/fondos/{i}.bin'
+        m = marca.get(i, [0, 12, 19, 6])
+        if os.path.exists(f) or not m: return 0
+        x = row[i]; s = cat['sets'][x[0]]; o = liga.get(i, []); p = [extra.get(i)] + [o[k] for k in (0, 2, 7) if len(o) > k]; A = []
+        us = ([f'https://assets.tcgdex.net/en/{s[5]}/{x[1]}/high.webp'] if s[5] and not i.startswith('liga') else []) + [f'https://tcgplayer-cdn.tcgplayer.com/product/{k}_in_1000x1000.jpg' for k in dict.fromkeys(p) if k]
+        zx, zy = [(10, 136), (170, 136), (6, 40)][m[0]]
+        for u in us:
+            try: a = np.asarray(Image.open(io.BytesIO(get(u))).convert('RGB').resize((240, 330), Image.LANCZOS), np.float32)
+            except Exception: continue
+            A.append(np.stack([a @ np.array([.3, .6, .1], np.float32), a[..., 2]], -1)[zy:zy + 50, zx:zx + 64])
+        if not A: return 0
+        c = np.corrcoef([a[..., 0].ravel() for a in A]).reshape(len(A), -1).sum(1) # la foto que más se parece a las demás
+        np.concatenate([m, np.round(A[int(c.argmax())]).ravel()]).astype(np.uint8).tofile(f); return 1
+    with cf.ThreadPoolExecutor(8) as p: n = sum(p.map(one, staff))
+    print(n, 'fondos nuevos de', len(staff))
+if __name__ == '__main__': main(); fondos()

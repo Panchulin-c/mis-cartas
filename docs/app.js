@@ -194,6 +194,7 @@ function useCatalog(c) {
   c.cards.forEach((x, i) => { if (x[11] >= 0) { const w = cards[x[11]]; cards[i].tw = w.id; if (!jaOf.has(w.id)) jaOf.set(w.id, []); jaOf.get(w.id).push(cards[i].id); } });
 }
 async function loadCatalog() {
+  getJson('staff.json').then(x => { if (x) { staffs = x; kvSet('staffs', x); } }).catch(() => {});
   getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
@@ -242,6 +243,7 @@ const vOpts = c => { // versiones que existen de esa carta; '' es la principal
   return o;
 };
 const vName = (id, v) => vOpts(byId.get(id))[v] || VAR[v];
+let staffs = {}; // cartas con versión Staff: id -> [fichas Staff]
 let liga = {}; // cartas con sello de liga: id -> [producto, USD, productoHolo, USDholo, sello, propia, grupo]: ver liga.mjs
 const isOwn = id => liga[id]?.[5] > 0; // no es versión de otra carta: tiene ficha propia
 const isLiga = v => v === 'l' || v === 'm' || v === 'g';
@@ -581,8 +583,8 @@ async function openScan(to) {
   $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>`;
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=9');
-    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal) : onShine(e.data); };
+    scan.w = new Worker('escaner.js?v=10');
+    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
   scan.w.postMessage(null);
@@ -604,7 +606,9 @@ function closeScan() {
 }
 const say = t => { $('#smsg').textContent = t; };
 const cv = document.createElement('canvas'); cv.width = 150; cv.height = 206; const cx = cv.getContext('2d', { willReadFrequently: true });
-function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, can: scan.tilt?.lost < 3 ? scan.tilt.can : '', once: scan.once }); }
+const cvh = document.createElement('canvas'); cvh.width = 300; cvh.height = 412; const cxh = cvh.getContext('2d', { willReadFrequently: true }); // con más detalle, para leer la palabra STAFF
+function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); const can = scan.tilt?.lost < 3 ? scan.tilt.can : ''; let hi; if (scan.once || can.includes('s')) { cxh.imageSmoothingQuality = 'high'; cxh.fillStyle = '#777'; cxh.fillRect(0, 0, 300, 412); cxh.drawImage(src, x, y, w, h, 0, 0, 300, 412); hi = cxh.getImageData(0, 0, 300, 412).data; }
+  scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, hi, ids: can && scan.list.map(x => x.id).filter(x => staffs[x]), can, once: scan.once }); }
 function frame() { // recorta lo que se ve en el marco, con un margen alrededor
   const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden || (!(scan.tilt?.lost < 3) && Date.now() - scan.sent < 250)) return;
   const a = v.getBoundingClientRect(), b = $('#guide').getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight);
@@ -616,7 +620,7 @@ async function photo(file) { // plan B: una foto con la carta ocupando casi todo
 }
 const enOf = id => byId.get(id).en.replace(/^Basic (?=.* Energy$)/, ''); // 'Basic Fire Energy' y 'Fire Energy' son la misma
 const SURE = .6, GAP = .08; // medidos con fotos simuladas: ver huellas.py
-function onScan(top, seal) {
+function onScan(top, seal, staff) {
   const seen = new Map(); for (const [raw, s] of top) { const x = scanLang(raw.split('|')[0]); if (liga[x]?.[5] === 2) continue; if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
   // a igual dibujo gana la edición del idioma elegido, y su gemela en el otro alfabeto no cuenta como otra carta
   const side = x => isJa(x.id) === (M.g === 'ja'), l = [...seen].map(([id, s]) => ({ id, s })).sort((a, b) => b.s + side(b) * .06 - a.s - side(a) * .06), a = l[0] || { id: '', s: 0 };
@@ -632,16 +636,32 @@ function onScan(top, seal) {
   scan.ask = scan.list.length > 1 && a.s - scan.list[1].s < .04; navigator.vibrate?.(40);
   const can = [...new Set(scan.list.flatMap(x => Object.keys(verOf(x.id))))].join('');
   if (can.length > 1 && !once) scan.tilt = { can, lost: 0, t0: Date.now(), add: scan.auto && good && !scan.ask ? a.id : '' };
-  if (once && seal) { onlySealed(seal); for (const x of scan.list) if (seal in verOf(x.id)) scan.vs[x.id] = verOf(x.id)[seal]; } // en una foto se ve el sello, no el brillo
-  if (once && can.length > 1) { scan.unk = !(seal === 'g' || (seal && !can.includes('m'))); if (seal) scan.seen = nm; }
+  if (once && staff) toStaff(staff, seal); else if (once && seal) { onlySealed(seal); for (const x of scan.list) if (seal in verOf(x.id)) scan.vs[x.id] = verOf(x.id)[seal]; } // en una foto se ve el sello, no el brillo
+  if (once && staff) { scan.seen = nm; } else if (once && can.length > 1) { scan.unk = !(seal === 'g' || (seal && !can.includes('m'))); if (seal) scan.seen = nm; }
   if (scan.auto && good && !scan.ask && !scan.tilt) scanAdd(a.id); else drawScan();
   scan.list.forEach(x => fetchPrice(x.id).then(() => { if (scan.on && scan.hold === nm) drawScan(); }).catch(() => {}));
 }
 /* versiones que la cámara puede distinguir: letra (n, h, r) -> versión de esa carta */
-function verOf(id) { const o = vOpts(byId.get(id)), r = {}; if (isOwn(id) && liga[id][4]) return liga[id][4] === 3 ? { g: '' } : 'h' in o ? { l: '', m: 'h' } : { l: '' }; for (const v in o) if (isLiga(v)) { if (v === 'g' || liga[id][4]) r[v] = v; } else if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
+function verOf(id) { const r = verOne(id); if (staffs[id]) r.s = 's'; return r; } // s: puede ser Staff, que es otra ficha
+function verOne(id) { const o = vOpts(byId.get(id)), r = {}; if (isOwn(id) && liga[id][4]) return liga[id][4] === 3 ? { g: '' } : 'h' in o ? { l: '', m: 'h' } : { l: '' }; for (const v in o) if (isLiga(v)) { if (v === 'g' || liga[id][4]) r[v] = v; } else if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
 const scanMode = id => { const [v, g, k] = modeFor(id).split('|'); return [scan.vs[id] ?? v, g, k].join('|'); };
-function onShine({ shine, v, sealed }) {
+function toStaff(id, seal) { // se vio la marca STAFF: cambia la carta por su ficha Staff; el sello dice cuál, si hay varias
+  const all = (staffs[id] || []).filter(x => byId.has(x)), l = seal === undefined ? all : all.filter(x => (seal === 'g') === (liga[x]?.[4] === 3)), k = l.length ? l : all; if (!k.length) return;
+  scan.list = k.map(x => ({ id: x, s: 1 })); scan.vs = {}; scan.ask = k.length > 1; scan.unk = false; if (scan.tilt?.add) scan.tilt.add = scan.ask ? '' : k[0];
+}
+function scanStaff(id) { // botón: la cámara no vio la marca; si ya se agregó como normal, la cambia
+  const a = scan.added, fix = a && a.id === id && scan.done === scan.hold, v = scanMode(id).split('|')[0];
+  if (fix && scan.to === 'out') return toast('Esa carta sale de tu colección: elige la Staff desde tu lista');
+  if (fix) {
+    const r = scan.to ? cur.r : structuredClone(recs.get(a.rec)), x = r && !r.del && r.in.find(x => x.c === id && sk(x) === a.s); if (!x) return toast('Ese registro ya no está');
+    x.q--; r.in = r.in.filter(x => x.q > 0); if (!scan.to) { lastTap = null; put(r.in.length ? r : { ...r, del: true }, 'Cambiada a Staff'); }
+  }
+  toStaff(id, v === 'g' ? 'g' : undefined); scan.tilt = null; scan.added = null; scan.done = null; scan.seen = scan.hold;
+  if ((fix || scan.auto) && scan.list.length === 1) scanAdd(scan.list[0].id); else drawScan();
+}
+function onShine({ shine, v, sealed, staff }) {
   const t = scan.tilt; if (!t) return;
+  if (v === 's') { toStaff(staff, sealed); scan.seen = scan.hold; return tiltEnd(v); }
   if (sealed || (v && !isLiga(v))) onlySealed(sealed);
   if (sealed && !v) for (const { id } of scan.list) if (sealed in verOf(id) && scan.vs[id] !== verOf(id)[sealed]) { scan.vs[id] = verOf(id)[sealed]; drawScan(); }
   if (v) for (const { id } of scan.list) { const o = verOf(id); if (v in o) scan.vs[id] = o[v]; }
@@ -658,10 +678,10 @@ function tiltEnd(v) { // sin v: salió del marco o no brilló lo suficiente
 }
 function drawScan() {
   const one = scan.list.find(x => Object.keys(vOpts(byId.get(x.id))).length > 1), vn = one && vName(one.id, scanMode(one.id).split('|')[0]), ok = scan.done === scan.hold;
-  say(scan.tilt ? (/^[nhr]?[lg]+$/.test(scan.tilt.can) ? 'Mirando si tiene sello de liga o regional.' : 'Inclina la carta de lado a lado para ver dónde brilla.') : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
+  say(scan.tilt ? (/^[nhr]?[lgs]+$/.test(scan.tilt.can) ? 'Mirando si tiene sello de liga, regional o Staff.' : 'Inclina la carta de lado a lado para ver dónde brilla.') : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
   $('#sout').innerHTML = scan.list.map(({ id }, i) => {
     const c = byId.get(id), [v, g] = scanMode(id).split('|'), n = stock().get(id)?.total, o = Object.entries(vOpts(c));
-    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || isOwn(id) || isLiga(v) || tmOf(id, g, v) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
+    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || isOwn(id) || isLiga(v) || tmOf(id, g, v) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}${staffs[id] ? `<button class="wide staff" data-a="scanstaff" data-c="${esc(id)}">Es Staff</button>` : ''}`;
   }).join('');
 }
 function scanOut(id, want) { const st = stock(cur.r.id).get(id)?.st || {}, has = k => st[k] > 0, v = want.split('|')[0]; return [has(want) ? want : Object.keys(st).find(k => has(k) && k.split('|')[0] === v) || Object.keys(st).find(has), st]; }
@@ -703,7 +723,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); },
   close, settings: openSettings,
-  scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c), scanver: e => scanVer(e.c, e.v),
+  scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c), scanver: e => scanVer(e.c, e.v), scanstaff: e => scanStaff(e.c),
   torch: () => { const t = scan.st?.getVideoTracks()[0]; scan.light = !scan.light; t?.applyConstraints({ advanced: [{ torch: scan.light }] }).catch(() => {}); }, more: () => { limit += 240; render(); },
   tap: e => { tap(e.c, e.st, +e.d); if (cur?.k === 'card') drawCard(); },
   card: e => openCard(e.c, e.st, e.g),
@@ -832,7 +852,7 @@ async function boot2() { loadCatalog(); await sync(); loadPrices(); }
 (async () => {
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga;
+  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   render(); boot2();
   navigator.storage?.persist?.();

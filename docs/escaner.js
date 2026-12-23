@@ -104,7 +104,8 @@ function sample(px, h) { // colores de la carta enderezada
   return o;
 }
 const inArt = i => Math.abs(U[i]) < .4 && Y_[i] > -.34 && Y_[i] < -.06, inBody = i => Math.abs(U[i]) < .42 && Y_[i] > .06 && Y_[i] < .43;
-function shine(px, can) {
+function shine(px, can, hi, list) {
+  if (can.includes('s')) can += 'lg'; // el sello ayuda a saber cuál Staff es
   const t = track; if (!t) return null;
   if (!t.ref) { t.ref = sample(t.px, t.h); t.T = new Float32Array(SN); for (let i = 0; i < SN; i++) t.T[i] = .3 * t.ref[i * 3] + .6 * t.ref[i * 3 + 1] + .1 * t.ref[i * 3 + 2]; t.seq.push(t.ref); t.mv.push(t.h); }
   const h = align(px, t.h, t.T); if (!h) return null;
@@ -114,8 +115,82 @@ function shine(px, can) {
     for (let i = c; i < SN * 3; i += 3) s[i] = s[i] > 248 ? NaN : g * s[i] + b; // quemado: no dice nada del color
   }
   t.seq.push(s); t.mv.push(h); if (t.seq.length > 40) { t.seq.splice(1, 1); t.mv.splice(1, 1); }
-  const m = measure(t), at = (k, q) => t.seals.map(x => x[k]).sort((a, b) => a - b)[t.seals.length * q | 0]; m.seal = { l: at('l', .5), g: at('g', .8) }; // un reflejo puede tapar el regional en varios cuadros
+  const m = measure(t), at = (k, q) => t.seals.map(x => x[k]).sort((a, b) => a - b)[t.seals.length * q | 0]; m.seal = { l: at('l', .5), g: at('g', .8) }; if (hi && list?.length) m.staff = staffOf(t.staff ||= {}, hi, h, list) || { n: 0, s: 0 }; // un reflejo puede tapar el regional en varios cuadros
   return m;
+}
+/* ---------- marca STAFF ----------
+   La palabra es chica y a veces dorada sobre un dibujo recargado. Como ya se sabe qué carta es, se resta su dibujo original
+   (fondos/<id>.bin: zona, x, y, margen y un recorte de 64x50 en luz y azul) y se busca STAFF en su lugar, promediando varios cuadros. */
+const ZW = 64, ZH = 50, ZP = 12, ZONES = [[10, 136], [170, 136], [6, 40]], TW = 34, TH = 14, STAFF = .42;
+const TS = Float32Array.from(atob('EQ8QFRcXGBkbHSMdGRkgHR4eGxwhIiQkIRwaGRcXFRMSExQSFh8gHh4kJiYsJCIiJSQlJBwhJigrJyghHB0eHRsXExMVEgTv6AYV/PT4/Pj8GyD5+xwmJxT7/Pb9EwLq6+jwChEUE/fDtbLG99C2s7W2xQwKvbb7Jivxtrq8xPzZra+0zP0VExPdsNgD/w8PCMK8+xMh8Lyy3CYq9K/WDA8b17DQ+wQSFhQX6a/PHCEiKBvJwxYsJ9y7v8QWLPKy7CwqJNWr9iAZFxcVFwrCqNcTICIZy78WLBnC0+S0/S7sssTd6QfYo7jQ5gkWFBIRBsSr4hcoHMvDDS/+t+UGtuIq8ba/wckJ1KWyuM0DExUWFBoHu7UHJR3Hwgsr5rTG2bPOI/W65RwYI9ep4BMSFxQVFwT/CM6x9ycZysIPI9G42Nu5vh/vt+8qJCPar/0cGhsbFxjhwbyzyREjFsu+FxO7ySEq5K4B9bbtKyYk3q38IB4aHBsVBOPM3gEeJRft4B8S2/ErMw7gAgjjAyglJPTdAiUhHBwfFhQYGBkeHBwfKCknIycsLCwpKCgsKywnJiYmISEfICAgHxQVGB8eHB8iIyYmJyUnKikqKyknKyklHyQeHSEeGRocHR0='), c => c.charCodeAt(0) << 24 >> 24); { const m = TS.reduce((a, x) => a + x, 0) / TS.length, d = Math.sqrt(TS.reduce((a, x) => a + (x - m) ** 2, 0) / TS.length); for (let i = 0; i < TS.length; i++) TS[i] = (TS[i] - m) / d; }
+const bgs = new Map();
+const bg = id => { if (!bgs.has(id)) bgs.set(id, fetch(`fondos/${id}.bin`).then(async r => { if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); return { id, z: ZONES[b[0]], at: b.subarray(1, 4), m: b[0] === 1 ? [0, 50] : [14, ZW], a: Float32Array.from(b.subarray(4)) }; }).catch(() => { bgs.delete(id); return null; })); return bgs.get(id); };
+function soft(a) { // quita el fondo suave: resta el promedio de 15x15 alrededor
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), cl = (v, m) => v < 0 ? 0 : v > m ? m : v;
+  for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) { let s = 0; for (let i = -7; i <= 7; i++) s += a[y * ZW + cl(x + i, ZW - 1)]; t[y * ZW + x] = s / 15; }
+  for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) { let s = 0; for (let i = -7; i <= 7; i++) s += t[cl(y + i, ZH - 1) * ZW + x]; o[y * ZW + x] = a[y * ZW + x] - s / 15; }
+  return o;
+}
+function rest(hi, h, b, from) { // resta el dibujo original a la foto (hi: 300x412): [parecido, lo que sobra en luz, en azul]
+  const w = ZW + 2 * ZP, hh = ZH + 2 * ZP, G = new Float32Array(w * hh * 2);
+  for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+    let [X, Y] = warp(h, (b.z[0] - ZP + x + .5) / 240 - .5, (b.z[1] - ZP + y + .5) / 330 - .5);
+    X = Math.min(298.9, Math.max(0, X * 2 - .5)); Y = Math.min(410.9, Math.max(0, Y * 2 - .5)); const i = X | 0, j = Y | 0, f = X - i, g = Y - j, p = (j * 300 + i) * 4, c = [0, 0, 0];
+    for (let k = 0; k < 3; k++) c[k] = (hi[p + k] * (1 - f) + hi[p + 4 + k] * f) * (1 - g) + (hi[p + 1200 + k] * (1 - f) + hi[p + 1204 + k] * f) * g;
+    G[(y * w + x) * 2] = .3 * c[0] + .6 * c[1] + .1 * c[2]; G[(y * w + x) * 2 + 1] = c[2];
+  }
+  const at = (x, y, s, dx, dy, c, q) => { const X0 = (x + .5 - ZW / 2) * s, Y0 = (y + .5 - ZH / 2) * s, X = Math.min(w - 1.01, Math.max(0, X0 - Y0 * q + ZW / 2 - .5 + ZP + dx)), Y = Math.min(hh - 1.01, Math.max(0, Y0 + X0 * q + ZH / 2 - .5 + ZP + dy)), i = X | 0, j = Y | 0, f = X - i, g = Y - j, p = (j * w + i) * 2 + c; return (G[p] * (1 - f) + G[p + 2] * f) * (1 - g) + (G[p + w * 2] * (1 - f) + G[p + w * 2 + 2] * f) * g; };
+  let best = [-9, 1, 0, 0, 0]; // calza solo con la ilustración: en las reverse cambia el resto
+  const go = (s, dx, dy, st, q) => { let tot = 0; for (const c of [0, 1]) { let a = 0, d = 0, aa = 0, dd = 0, ad = 0, n = 0; for (let y = 0; y < 32; y += st) for (let x = b.m[0]; x < b.m[1]; x += st) { const u = at(x, y, s, dx, dy, c, q), v = b.a[(y * ZW + x) * 2 + c]; a += u; d += v; aa += u * u; dd += v * v; ad += u * v; n++; } tot += (ad - a * d / n) / Math.sqrt((aa - a * a / n) * (dd - d * d / n) + 1) / 2; }
+    const r = tot - .008 * Math.hypot(dx, dy) - Math.abs(s - 1); if (r > best[0]) best = [r, s, dx, dy, q]; }; // en un dibujo liso, prefiere no moverse
+  if (from) best = from; // el corrimiento es el mismo mientras se sigue la carta: solo se afina
+  else for (const q of [-.04, 0, .04]) for (const s of [.95, 1, 1.05]) for (let dx = -10; dx <= 10; dx += 2) for (let dy = -10; dy <= 10; dy += 2) go(s, dx, dy, 3, q);
+  for (const e of from ? [.4] : [1, .5, .3]) { const [, s, x, y, q] = best; best[0] = -9; for (const er of [-.03 * e, 0, .03 * e]) for (const es of [-.02 * e, 0, .02 * e]) for (const ex of [-e, 0, e]) for (const ey of [-e, 0, e]) go(s + es, x + ex, y + ey, 2, q + er); }
+  const [r, s, dx, dy, q] = best, out = [r]; out.p = best;
+  for (const c of [0, 1]) {
+    const n = ZW * ZH, u = new Float32Array(n), e = new Float32Array(n); let g = 1, o = 0, lim = 1e9;
+    for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) u[y * ZW + x] = at(x, y, s, dx, dy, c, q);
+    for (let it = 0; it < 6; it++) {
+      let W = 0, X = 0, Y = 0, XX = 0, XY = 0; for (let i = 0; i < n; i++) { const x = b.a[i * 2 + c], d = Math.abs(u[i] - g * x - o), k = !it || d < lim ? 1 : lim / d; W += k; X += k * x; Y += k * u[i]; XX += k * x * x; XY += k * x * u[i]; }
+      g = (XY - X * Y / W) / (XX - X * X / W + 1); o = (Y - g * X) / W; for (let i = 0; i < n; i++) e[i] = u[i] - g * b.a[i * 2 + c] - o;
+      lim = Float32Array.from(e, Math.abs).sort()[n >> 1] * 1.5 + 1;
+    }
+    out.push(soft(e.map(x => x / Math.max(.3, g))));
+  }
+  return out;
+}
+const INKS = [[150, 55], [35, 32], [205, 160], [215, 120]]; // dorada, negra, plateada y dorada clara: luz y azul
+const N1 = TW * TH, dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const drop = (v, Q) => { for (const q of Q) { const k = dot(v, q); for (let i = 0; i < v.length; i++) v[i] -= k * q[i]; } return v; };
+const cut_ = (a, x, y) => { const o = new Float32Array(N1); for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) o[j * TW + i] = a[(y + j) * ZW + x + i]; return o; };
+function marks(b) { // cómo se vería STAFF impreso sobre este dibujo, en cada lugar y tinta posibles
+  if (b.k) return b.k; b.k = []; const lo = Math.min(...TS), hi = Math.max(...TS) - .35, [x0, y0, t] = b.at, u = [0, 1].map(c => Float32Array.from({ length: ZW * ZH }, (_, i) => b.a[i * 2 + c]));
+  // lo que el propio dibujo deja al restarlo si la foto está algo desenfocada o corrida: no cuenta como palabra
+  const noise = u.map(a => { const g = soft(a), at = (x, y) => a[Math.min(ZH - 1, Math.max(0, y)) * ZW + Math.min(ZW - 1, Math.max(0, x))], f = k => Float32Array.from(a, (_, i) => k(i % ZW, i / ZW | 0)); return [f(() => 1), g, f((x, y) => at(x + 1, y) - at(x - 1, y)), f((x, y) => at(x, y + 1) - at(x, y - 1)), f((x, y) => at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1) - 4 * at(x, y)), f((x, y) => at(x + 2, y) + at(x - 2, y) + at(x, y + 2) + at(x, y - 2) - 4 * at(x, y))]; });
+  for (let y = Math.max(0, y0 - t); y <= Math.min(ZH - TH, y0 + t); y++) for (let x = Math.max(0, x0 - t); x <= Math.min(ZW - TW, x0 + t); x++) {
+    const Q = noise.map(l => { const o = []; for (const a of l) { const v = cut_(a, x, y), n0 = Math.sqrt(dot(v, v)); drop(v, o); const n = Math.sqrt(dot(v, v)); if (n > .02 * n0 + 1e-3) o.push(v.map(z => z / n)); } return o; }), T = [];
+    for (const ink of INKS) {
+      const h = [0, 1].map(c => { const d = new Float32Array(ZW * ZH); for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) { const p = (y + j) * ZW + x + i; d[p] = Math.min(1, Math.max(0, (hi - TS[j * TW + i]) / (hi - lo))) * (ink[c] - u[c][p]); } return drop(cut_(soft(d), x, y), Q[c]); }), e = dot(h[0], h[0]) + dot(h[1], h[1]);
+      if (e / N1 > 60) T.push([h, Math.sqrt(e)]); // si la tinta casi no contrasta, no sirve para decidir
+    }
+    b.k.push({ x, y, Q, T });
+  }
+  return b.k;
+}
+function word(a, b) { // mayor parecido entre lo que sobra y la palabra impresa ahí
+  let best = 0;
+  for (const { x, y, Q, T } of marks(b)) { const r = [0, 1].map(c => drop(cut_(a[c], x, y), Q[c])), n = Math.sqrt(dot(r[0], r[0]) + dot(r[1], r[1]) + 18 * N1); for (const [h, e] of T) best = Math.max(best, (dot(r[0], h[0]) + dot(r[1], h[1])) / (e * n)); }
+  return best;
+}
+function staffOf(sum, hi, h, list) { // suma este cuadro y devuelve { s: parecido, n: cuadros útiles, id } de la carta que mejor calza
+  let best = null;
+  for (const b of list) {
+    let t = sum[b.id]; const r = rest(hi, h, b, t?.k > 1 && t.p[0] > .4 ? t.p : 0); t = sum[b.id] ||= { k: 0, n: 0, r: 0, a: [new Float32Array(ZW * ZH), new Float32Array(ZW * ZH)] };
+    t.k++; if (!t.p || r[0] > t.p[0]) t.p = r.p;
+    if (r[0] > .3) { t.n++; t.r += r[0]; for (const c of [0, 1]) for (let i = 0; i < ZW * ZH; i++) t.a[c][i] += r[c + 1][i]; }
+    if (t.n && (!best || t.r / t.n > best.r)) best = { id: b.id, n: t.n, r: t.r / t.n, t, b };
+  }
+  return best && { id: best.id, n: best.n, r: best.r, s: word(best.t.a.map(a => a.map(x => x / best.n)), best.b) };
 }
 function measure(t) {
   const n = t.seq.length, art = [], body = [], d = [0, 0];
@@ -184,6 +259,11 @@ const sealed = (m, can) => ['l', 'g'].filter(k => can.includes(k)).map(k => [k, 
 // can: versiones que existen de la carta, con letras n, h, r. Devuelve una de ellas o '' si no está claro.
 function decide(m, can) {
   if (!m) return '';
+  if (can.includes('s')) {
+    const s = m.staff; if (s && s.n >= 3 && s.s >= STAFF) return 's';
+    if (m.n < 9 || (s && (s.n < 3 || s.s >= STAFF - .06))) return ''; // antes de decir que no es Staff, mira más cuadros; si queda en duda, que lo confirme la persona
+    const own = can.replace('s', ''); if (/^[lg]$/.test(own)) return own; can = own; // esa ficha siempre lleva sello
+  }
   if (/[lg]/.test(can)) { // primero el sello: no hace falta inclinar la carta para verlo
     const [k, over] = sealed(m.seal, can); if (m.n < 4 || (over < 0 && m.n < 14 && (over >= -.08 || can.includes('g')))) return ''; // antes de descartar un sello, mira más cuadros
     if (over >= 0 && k === 'g') return 'g';
@@ -202,7 +282,12 @@ onmessage = async e => {
   try {
     await (ready ||= load()); const d = e.data; if (!d) return postMessage({ ready: N });
     const t = performance.now();
-    if (d.can) { const m = shine(d.px, d.can), v = decide(m, d.can), [k, over] = m ? sealed(m.seal, d.can) : []; if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && over >= 0 ? k : '', ms: performance.now() - t }); }
-    const top = match(d.px); postMessage({ top, seal: d.once && track && top[0]?.[1] > .5 ? (([k, over]) => over >= 0 ? k : '')(sealed(seal(track.px, track.h, 'lg'), 'lg')) : '', ms: performance.now() - t });
+    if (d.can) { const m = shine(d.px, d.can, d.hi, d.hi && (await Promise.all((d.ids || []).map(bg))).filter(Boolean)), v = decide(m, d.can), [k, over] = m ? sealed(m.seal, d.can.includes('s') ? 'lg' : d.can) : []; if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && over >= 0 ? k : '', staff: v === 's' ? m.staff.id : '', ms: performance.now() - t }); }
+    const top = match(d.px); let staff = '';
+    if (d.once && d.hi && track && top[0]?.[1] > .5) {
+      const map = await (await fetch('staff.json')).json(), l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))].filter(x => map[x]).slice(0, 4), s = l.length && staffOf({}, d.hi, track.h, (await Promise.all(l.map(bg))).filter(Boolean));
+      if (s && s.s >= STAFF) staff = s.id;
+    }
+    postMessage({ top, staff, seal: d.once && track && top[0]?.[1] > .5 ? (([k, over]) => over >= 0 ? k : '')(sealed(seal(track.px, track.h, 'lg'), 'lg')) : '', ms: performance.now() - t });
   } catch (x) { ready = null; postMessage({ error: String(x.message || x) }); }
 };
