@@ -212,6 +212,7 @@ function useCatalog(c) {
 }
 async function loadCatalog() {
   getJson('staff.json').then(x => { if (x) { staffs = x; kvSet('staffs', x); } }).catch(() => {});
+  getJson('meta.json').then(x => { if (x?.decks) { rec30 = x; kvSet('rec30', x); softRender(); } }).catch(() => {});
   getJson('pre.json').then(x => { if (x) { pre = x; kvSet('pre', x); softRender(); } }).catch(() => {});
   getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
@@ -315,7 +316,7 @@ function mine(c, v, g) { const m = recs.get(mpId(c, v, g)); return m && !m.del ?
 function market(c, v, src) { // precio de una fuente, en mi moneda
   if (isOwn(c)) return src === 'usd' ? convert(ligaUsd(c, v), 'USD') : null;
   if (isLiga(v)) return src === 'usd' ? convert(ligaUsd(c, v), 'USD') : null;
-  const o = prices.cards[c]?.[src]; if (!o) return null;
+  const o = prices.cards[c]?.[src]; if (!o) return !prices.cards[c] && src === 'usd' && !v && rec30.p[c] ? convert(rec30.p[c], 'USD') : null; // precio de los mazos recomendados, mientras no se consulte la carta
   return convert(v === 'h' ? o.h : v === 'r' ? o.r : v === 'f' ? o.f : o.n ?? o.h ?? o.r, src.toUpperCase());
 }
 function price(c, v = '', g = '') {
@@ -625,11 +626,13 @@ const VIEWS = {
     }).join('')}${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
   },
   decks() {
+    const top = `<div class="seg subs two2">${[['mine', 'Mis mazos'], ['meta', 'Recomendados']].map(([k, t]) => `<button data-a="dsub" data-v="${k}" class="${dsub === k ? 'on' : ''}" aria-pressed="${dsub === k}">${t}</button>`).join('')}</div>`;
+    if (dsub === 'meta') return top + metaHtml();
     const l = all('deck').sort((a, b) => a.name.localeCompare(b.name));
-    return `<div class="tools"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button></div>${l.length ? `<div class="decks">${l.map(d => {
+    return top + `<div class="tools"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button></div>${l.length ? `<div class="decks">${l.map(d => {
       const s = deckStat(d), r = tally(all('game').filter(x => x.deck === d.id));
       return `<button class="deck" data-a="deck" data-id="${esc(d.id)}"><strong>${esc(d.name)}</strong><span>${s.n} cartas · ${money(s.val)}</span><span>${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : s.n ? 'Lo tienes completo' : 'Sin cartas todavía'}</span>${r.n ? `<span>${r.w}G ${r.l}P ${r.t}E · ${r.pct}% ganadas</span>${meter(r)}` : '<span class="dim">Sin partidas</span>'}</button>`;
-    }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.')}`;
+    }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.', '<button data-a="dsub" data-v="meta">Ver los 30 mazos recomendados</button>')}`;
   },
   games() {
     const decks = all('deck').sort((a, b) => a.name.localeCompare(b.name)), games = all('game').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
@@ -637,6 +640,7 @@ const VIEWS = {
     if (!decks.some(d => d.id === g.deck)) g.deck = decks[0].id;
     const seen = new Map(); for (const x of games) seen.set(x.opp, (seen.get(x.opp) || 0) + 1);
     const opps = [...seen].filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
+    for (const d of rec30.decks) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
     const mine = games.filter(x => x.deck === g.deck), t = tally(mine), vs = new Map();
     for (const x of mine) { const k = x.opp || 'Sin anotar'; if (!vs.has(k)) vs.set(k, []); vs.get(k).push(x); }
     const turn = f => { const r = tally(mine.filter(x => x.first === f)); return r.n ? `${r.pct}% (${r.n})` : '—'; };
@@ -653,17 +657,35 @@ const fecha = d => new Date(d + 'T12:00').toLocaleDateString('es-CL', { day: 'nu
 function tally(l) { const w = l.filter(x => x.res === 'W').length, t = l.filter(x => x.res === 'T').length, n = l.length; return { w, t, n, l: n - w - t, pct: n ? Math.round(w / n * 100) : 0 }; }
 const streak = l => { let k = 0; while (l[k] && l[k].res === l[0].res) k++; return k > 1 ? `<br>${l[0].res === 'W' ? `Racha: ${k} ganadas seguidas` : l[0].res === 'L' ? `Llevas ${k} perdidas seguidas` : ''}` : ''; }; // l: de la más nueva a la más antigua
 const meter = r => `<div class="meter"><i style="width:${r.w / r.n * 100}%"></i><i style="width:${r.t / r.n * 100}%"></i></div>`;
-function owned() { const m = new Map(); for (const [c, o] of stock()) { const k = byId.get(c)?.en || c; m.set(k, (m.get(k) || 0) + Math.max(0, o.total)); } return m; }
+const same = c => (byId.get(c)?.en || c).replace(/^Basic (?=.* Energy$)/, ''); // las energías básicas cambiaron de nombre entre ediciones
+function owned() { const m = new Map(); for (const [c, o] of stock()) { const k = same(c); m.set(k, (m.get(k) || 0) + Math.max(0, o.total)); } return m; }
 function deckStat(d) { // cuenta como tuya cualquier edición con el mismo nombre
   const own = owned(), need = new Map(); let n = 0, val = 0, miss = 0, cost = 0;
   for (const l of d.lines || []) {
     n += l.q; const p = l.c ? price(l.c, '') || 0 : 0; val += p * l.q;
-    const k = l.c ? byId.get(l.c)?.en || l.c : null, left = k ? own.get(k) || 0 : 0, use = Math.min(left, l.q);
+    const k = l.c ? same(l.c) : null, left = k ? own.get(k) || 0 : 0, use = Math.min(left, l.q);
     if (k) own.set(k, left - use);
     l.c && need.set(l.c, l.q - use); if (l.c) { miss += l.q - use; cost += (l.q - use) * p; }
   }
   return { n, val, miss, cost, need };
 }
+
+/* ---------- mazos recomendados (torneos en línea de Limitless, docs/meta.json) ---------- */
+let rec30 = { decks: [], p: {} }, dsub = 'mine', msort = 'n';
+const metaLines = d => d.l.map(([c, q]) => ({ c, q })), saved = id => all('deck').find(r => r.from === id), pct1 = x => x.toLocaleString('es-CL', { maximumFractionDigits: 1 }) + '%';
+function metaHtml() {
+  if (!rec30.decks.length) return empty('Aún no se cargan los mazos recomendados. Revisa tu conexión y vuelve a entrar.');
+  const l = rec30.decks.map((d, i) => ({ d, i, s: deckStat({ lines: metaLines(d) }) })), by = { n: (a, b) => a.i - b.i, w: (a, b) => b.d.w - a.d.w, miss: (a, b) => a.s.cost - b.s.cost, val: (a, b) => a.s.val - b.s.val };
+  return `<p class="dim">Los 30 más jugados en ${rec30.t} torneos en línea de <a href="https://play.limitlesstcg.com/decks?format=STANDARD" target="_blank" rel="noopener">Limitless</a>, del ${esc(fecha(rec30.from))} al ${esc(fecha(rec30.at))}. Formato Estándar.</p>
+  <div class="tools"><select id="msort" aria-label="Ordenar">${opts({ n: 'Más jugados', w: 'Más ganadores', miss: 'Más baratos de completar', val: 'Más baratos' }, msort)}</select></div>
+  <div class="decks">${l.sort(by[msort]).map(({ d, i, s }) => `<div class="deck meta"><button class="mt" data-a="metaopen" data-id="${esc(d.id)}">${pic(d.c)}<span><strong>${i + 1}. ${esc(d.name)}</strong><span class="num">${pct1(d.n / rec30.n * 100)} lo juega · gana ${pct1(d.w)}</span><span class="num">${money(s.val)}</span><span class="num">${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : 'Lo tienes completo'}</span></span></button>${saved(d.id) ? `<button data-a="deck" data-id="${esc(saved(d.id).id)}">Ver en mis mazos</button>` : `<button class="pri" data-a="metaadd" data-id="${esc(d.id)}">Agregar a mis mazos</button>`}</div>`).join('')}</div>`;
+}
+const metaRec = d => ({ id: uid(), type: 'deck', name: d.name, lines: metaLines(d), from: d.id });
+const META = {
+  dsub: e => { dsub = e.v; render(); scrollTo(0, 0); },
+  metaadd: e => { const d = rec30.decks.find(x => x.id === e.id); if (!saved(d.id)) put(metaRec(d), `${d.name} está en tus mazos`); },
+  metaopen: e => { if (saved(e.id)) return openDeck(saved(e.id).id); const d = rec30.decks.find(x => x.id === e.id); cur = { k: 'deck', isNew: true, meta: d, r: metaRec(d), q: { in: '' } }; drawDeck(); },
+};
 
 /* ---------- hojas ---------- */
 let cur = null; // qué muestra la hoja: {k:'card'|'mov'|'deck'...}
@@ -759,13 +781,13 @@ function addDeck(list, c) { const l = list.find(x => x.c === c); if (l) l.q++; e
 
 function openDeck(id) { cur = { k: 'deck', r: structuredClone(recs.get(id)) || { id: uid(), type: 'deck', name: '', lines: [] }, isNew: !recs.has(id), q: { in: '' } }; drawDeck(); }
 function drawDeck() {
-  const { r } = cur, s = deckStat(r);
-  sheet(`${head(cur.isNew ? 'Nuevo mazo' : r.name)}<label>Nombre<input id="dname" value="${esc(r.name)}" placeholder="Ej.: Charizard ex" autocomplete="off"></label>
-  <details${cur.isNew ? ' open' : ''}><summary>Pegar lista de Pokémon TCG Live</summary><textarea id="dlist" rows="6" aria-label="Lista" placeholder="4 Charmander OBF 26&#10;3 Charizard ex OBF 125"></textarea><button data-a="dimport">Usar esta lista</button></details>
+  const { r, meta: md } = cur, s = deckStat(r);
+  sheet(`${head(md ? md.name : cur.isNew ? 'Nuevo mazo' : r.name)}${md ? `<p class="dim">Lista que quedó en el lugar ${md.src[1]} de ${md.src[2]} el ${esc(fecha(md.src[3]))}. <a href="https://play.limitlesstcg.com/tournament/${encodeURIComponent(md.src[0])}/standings" target="_blank" rel="noopener">Ver torneo</a></p><button class="pri" data-a="savedeck">Agregar a mis mazos</button>` : ''}<label>Nombre<input id="dname" value="${esc(r.name)}" placeholder="Ej.: Charizard ex" autocomplete="off"></label>
+  <details${cur.isNew && !md ? ' open' : ''}><summary>Pegar lista de Pokémon TCG Live</summary><textarea id="dlist" rows="6" aria-label="Lista" placeholder="4 Charmander OBF 26&#10;3 Charizard ex OBF 125"></textarea><button data-a="dimport">Usar esta lista</button></details>
   ${r.lines.length ? `<p><b>${s.n}/60 cartas</b> · ${money(s.val)}${s.miss ? ` · te faltan ${s.miss} (${money(s.cost)})` : ''}<br><span class="dim">Cuenta como tuya cualquier edición con el mismo nombre.</span></p>` : ''}
   <div class="side"><input data-pick="in" value="${esc(cur.q.in)}" placeholder="Agregar carta" aria-label="Agregar carta" autocomplete="off"><div id="pick-in">${picks('in')}</div>
   ${r.lines.map((l, i) => `<div class="row">${l.c ? pic(l.c) : ''}<div class="t">${esc(l.c ? nameOf(l.c) : l.n)}<small class="${s.need.get(l.c) ? 'loss' : ''}">${l.c ? (s.need.get(l.c) ? `Faltan ${s.need.get(l.c)} · ${money(price(l.c, ''))} c/u` : 'La tienes') : 'No está en el catálogo'}</small></div>${stepper('line', l.q, `data-s="lines" data-i="${i}"`)}</div>`).join('')}</div>
-  ${s.n >= 7 ? `<div class="two"><button data-a="hand">Probar mano</button><button data-a="copydeck">Copiar lista</button>${s.miss ? '<button data-a="wishdeck">Anotar lo que falta en Busco</button>' : ''}</div>` : ''}<button class="pri" data-a="savedeck">Guardar mazo</button>${cur.isNew ? '' : '<button class="loss" data-a="del">Eliminar mazo</button>'}`);
+  ${s.n >= 7 ? `<div class="two"><button data-a="hand">Probar mano</button><button data-a="copydeck">Copiar lista</button>${s.miss ? '<button data-a="wishdeck">Anotar lo que falta en Busco</button>' : ''}</div>` : ''}<button class="pri" data-a="savedeck">${md ? 'Agregar a mis mazos' : 'Guardar mazo'}</button>${cur.isNew ? '' : '<button class="loss" data-a="del">Eliminar mazo</button>'}`);
 }
 function drawHand() { // reparte como en una partida: 7 cartas, 6 de premio y el resto en el mazo
   const h = cur.h, N = h.all.length, odds = q => { let p = 1; for (let i = 0; i < 7; i++) p *= Math.max(0, N - q - i) / (N - i); return Math.round((1 - p) * 100); };
@@ -821,7 +843,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=13');
+    scan.w = new Worker('escaner.js?v=14');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -973,7 +995,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 };
 const ACT = {
   tab: e => { const go = () => { if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1099,7 +1121,7 @@ document.addEventListener('change', e => {
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }
-  if (id === 'sort') { sort = v; render(); }
+  if (id === 'sort') { sort = v; render(); } if (id === 'msort') { msort = v; render(); }
   if (id === 'setf') { setF = v; render(); }
   if (id === 'langf') { langF = v; render(); }
   if (/^f(set|type|rar|ver|sort)$/.test(id)) { F[id.slice(1)] = v; limit = 120; render(); }
@@ -1134,7 +1156,7 @@ async function boot2() { loadCatalog(); await sync(); loadPrices(); }
 (async () => {
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
+  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   render(); boot2();
   navigator.storage?.persist?.();
