@@ -144,6 +144,7 @@ function readPrice(c) {
   };
 }
 async function fetchPrice(id, maxAge = 6 * HOUR) {
+  if (isOwn(id)) return null; // su precio viene en liga.json
   const old = prices.cards[id]; if (old && Date.now() - old.at < maxAge) return old;
   const u = encodeURIComponent(id.replace(/^ja:/, '')), c = isJa(id) ? await getJson(`${API}/ja/cards/${u}`) : await getJson(`${API}/en/cards/${u}`) || await getJson(`${API}/es/cards/${u}`);
   if (c) { prices.cards[id] = readPrice(c); clearTimeout(saveT); saveT = setTimeout(() => kvSet('prices2', { ...prices, busy: false }), 500); }
@@ -154,7 +155,7 @@ async function loadPrices(maxAge = 6 * HOUR) {
   if (prices.busy) { more = true; return; }
   const ids = new Set();
   for (const r of recs.values()) if (!r.del) for (const l of [...(r.lines || []), ...(r.out || []), ...(r.in || [])]) if (l.c) ids.add(l.c);
-  const due = [...ids].filter(id => Date.now() - (prices.cards[id]?.at || 0) > maxAge);
+  const due = [...ids].filter(id => !isOwn(id) && Date.now() - (prices.cards[id]?.at || 0) > maxAge);
   for (const id in prices.cards) if (!ids.has(id) && Date.now() - prices.cards[id].at > 48 * HOUR) delete prices.cards[id];
   const fx = !prices.fx || Date.now() - prices.fxAt > maxAge;
   if (!due.length && !fx) return;
@@ -183,9 +184,9 @@ function useCatalog(c) {
   catAt = c.at; rars = c.rars; types = c.types;
   sets = c.sets.map(([id, en, es, n, ab, p, pt, d]) => ({ id, en, es, n, ab, p, d, ja: isJa(id) }));
   byId = new Map(); bySet = new Map(); jaOf = new Map();
-  cards = c.cards.map(([s, l, en, es, f, pt, a, ra, ty, vb, ja]) => {
-    const set = sets[s], num = norm(l).replace(/^0+(?=.)/, '');
-    const o = { id: set.id + '-' + l, s, set, l, num, en, es: es || en, f, a, ra, ty, vb, ja: ja || '', hay: ' ' + norm(`${en} ${es || ''} ${pt || ''} ${ja || ''} ${set.ab} ${set.id.replace('ja:', '')} ${set.es} ${set.en}`), nm: [en, es || en, pt || en, ja || en].map(norm).join('|') };
+  cards = c.cards.map(([s, l, en, es, f, pt, a, ra, ty, vb, ja, tw, lb, no]) => { // lb y no: solo en cartas de liga con ficha propia
+    const set = sets[s], num = norm(lb ? (no || l).split('/')[0] : l).replace(/^0+(?=.)/, '');
+    const o = { id: set.id + '-' + l, s, set, l, num, en, es: es || en, f, a, ra, ty, vb, ja: ja || '', lb: lb || '', no: no || '', tot: lb ? +(no || '').split('/')[1] || 0 : set.n, hay: ' ' + norm(`${en} ${es || ''} ${pt || ''} ${ja || ''} ${set.ab} ${set.id.replace('ja:', '')} ${set.es} ${set.en} ${lb || ''}`), nm: [en, es || en, pt || en, ja || en].map(norm).join('|') };
     byId.set(o.id, o);
     for (const k of [set.ab, set.id.replace('ja:', '')]) if (k) { const q = k.toLowerCase() + ' ' + num; if (!set.ja || !bySet.has(q)) bySet.set(q, o); }
     return o;
@@ -212,13 +213,15 @@ function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar
     if (f.type && types[c.ty] !== f.type) continue;
     if (f.rar && rars[c.ra] !== f.rar) continue;
     if (bit && !(c.vb & bit)) continue;
-    if (num !== null && (c.num !== num || (total && c.set.n !== total))) continue;
-    let score = c.s / 1000 + (st.has(c.id) ? 3 : 0), ok = true;
+    if (f.ver === 'l' && !liga[c.id]) continue;
+    if (num !== null && (c.num !== num || (total && c.tot !== total))) continue;
+    let score = (c.lb ? 0 : c.s / 1000) + (st.has(c.id) ? 3 : 0), ok = true;
     for (const w of words) {
       if (c.num === w.replace(/^0+(?=.)/, '')) score += 6;
       else if (c.nm.startsWith(w) || c.nm.includes('|' + w)) score += 4;
       else if (c.hay.includes(' ' + w)) score += 1;
       else if ((w.length > 2 || /[^ -~]/.test(w)) && c.nm.includes(w)) score += .5;
+      else if (w === 'liga' && liga[c.id]) score += 1;
       else { ok = false; break; }
     }
     if (ok) { c.score = score; out.push(c); }
@@ -227,21 +230,23 @@ function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar
 }
 const find = (q, f, max = 40) => q.trim() ? match(q, f).slice(0, max) : [];
 const nameOf = c => byId.get(c)?.es || c;
-const code = c => `${c.l}${c.set.n ? '/' + String(c.set.n).padStart(/^\d{3}$/.test(c.l) ? 3 : 1, '0') : ''}`;
+const code = c => c.lb ? [c.no, c.lb].filter(Boolean).join(' · ') : `${c.l}${c.set.n ? '/' + String(c.set.n).padStart(/^\d{3}$/.test(c.l) ? 3 : 1, '0') : ''}`;
 const setCode = c => c.set.ab || c.set.id.replace('ja:', '').toUpperCase();
 const setLine = id => { const c = byId.get(id); return c ? `${c.set.es} · ${code(c)}` : ''; };
 const rarOf = c => { const x = (rars[c.ra] || '').trim(); return RAR[x] || x; };
 const vOpts = c => { // versiones que existen de esa carta; '' es la principal
   const b = c?.vb || 0, o = { '': b & 1 || !(b & 2) ? 'Normal' : 'Holo' };
   if (b & 1 && b & 2) o.h = 'Holo'; if (b & 4) o.r = 'Reverse'; if (b & 8) o.f = '1ª edición';
-  const x = c && liga[c.id]; if (x) { o.l = 'Liga'; if (x[2]) o.m = 'Liga holo'; }
+  const x = c && liga[c.id]; if (x?.[5] && b === 4) { o[''] = 'Reverse'; delete o.r; } else if (x && !x[5]) { o.l = 'Liga'; if (x[2]) o.m = 'Liga holo'; }
   return o;
 };
 const vName = (id, v) => vOpts(byId.get(id))[v] || VAR[v];
-let liga = {}; // cartas con sello de liga: id -> [producto, USD, productoHolo, USDholo, 1 si es Prize Pack]
+let liga = {}; // cartas con sello de liga: id -> [producto, USD, productoHolo, USDholo, sello, propia, grupo]: ver liga.mjs
+const isOwn = id => liga[id]?.[5] > 0; // no es versión de otra carta: tiene ficha propia
 const isLiga = v => v === 'l' || v === 'm';
 let extra = {}; // cartas sin imagen en TCGdex -> producto de TCGplayer
 function imgUrl(c, hi, g) {
+  if (c && isOwn(c.id)) return `https://tcgplayer-cdn.tcgplayer.com/product/${+liga[c.id][0]}_in_${hi ? '1000x1000' : '200x200'}.jpg`;
   if (c && (!c.f || !c.set.p) && extra[c.id]) return `https://tcgplayer-cdn.tcgplayer.com/product/${+extra[c.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`;
   if (!c?.f || !c.set.p) return '';
   const k = c.set.ja ? 'ja' : [g, 'es', 'en', 'pt'].find(x => c.f & LBIT[x]);
@@ -277,6 +282,7 @@ function convert(x, from, to = conf().cur) {
 const mpId = (c, v, g) => `mp:${c}|${v || ''}|${g || ''}`;
 function mine(c, v, g) { const m = recs.get(mpId(c, v, g)); return m && !m.del ? convert(m.val, m.cur) : null; }
 function market(c, v, src) { // precio de una fuente, en mi moneda
+  if (isOwn(c)) return src === 'usd' ? convert(liga[c][v === 'h' ? 3 : 1] || null, 'USD') : null;
   if (isLiga(v)) return src === 'usd' ? convert(liga[c]?.[v === 'm' ? 3 : 1] || null, 'USD') : null;
   const o = prices.cards[c]?.[src]; if (!o) return null;
   return convert(v === 'h' ? o.h : v === 'r' ? o.r : v === 'f' ? o.f : o.n ?? o.h ?? o.r, src.toUpperCase());
@@ -375,7 +381,7 @@ const VIEWS = {
     const uni = (arr, tr) => Object.fromEntries(arr.filter(x => x).map(x => [x, tr[x.trim()] || x.trim()]).sort((a, b) => a[1].localeCompare(b[1])));
     return `${langSeg()}
     <div class="tools"><button data-a="filters" class="${f.open ? 'act' : ''}">Filtros${n ? ` (${n})` : ''}</button><select id="fset" aria-label="Expansión"><option value="">Todas las expansiones</option>${S.map(({ s }) => `<option value="${esc(s.id)}"${s.id === f.set ? ' selected' : ''}>${esc(s.es)}${s.ab ? ` (${esc(s.ab)})` : ''}</option>`).join('')}</select></div>
-    ${f.open ? `<div class="log flt"><label>Tipo<select id="ftype">${opts({ '': 'Todos', ...uni(types, TYPE) }, f.type)}</select></label><label>Rareza<select id="frar">${opts({ '': 'Todas', ...uni(rars, RAR) }, f.rar)}</select></label><label>Existe en<select id="fver">${opts({ '': 'Cualquier versión', n: 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición' }, f.ver)}</select></label><label>Orden<select id="fsort">${opts({ '': 'Más relevantes', num: 'Número', new: 'Más nuevas', old: 'Más antiguas' }, f.sort)}</select></label><button data-a="fown" class="${f.own ? 'act' : ''}">Solo las que tengo</button><button data-a="fclear">Limpiar</button></div>` : ''}
+    ${f.open ? `<div class="log flt"><label>Tipo<select id="ftype">${opts({ '': 'Todos', ...uni(types, TYPE) }, f.type)}</select></label><label>Rareza<select id="frar">${opts({ '': 'Todas', ...uni(rars, RAR) }, f.rar)}</select></label><label>Existe en<select id="fver">${opts({ '': 'Cualquier versión', n: 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición', l: 'De liga' }, f.ver)}</select></label><label>Orden<select id="fsort">${opts({ '': 'Más relevantes', num: 'Número', new: 'Más nuevas', old: 'Más antiguas' }, f.sort)}</select></label><button data-a="fown" class="${f.own ? 'act' : ''}">Solo las que tengo</button><button data-a="fclear">Limpiar</button></div>` : ''}
     <div class="mode"><span>Al tocar + agrego</span><select id="mv" aria-label="Versión al agregar">${opts({ '': 'Versión principal', h: 'Holo', r: 'Reverse', f: '1ª edición' }, M.v)}</select><select id="mk" aria-label="Estado al agregar">${opts(COND, M.k)}</select></div>
     <div id="res">${resHtml()}</div>`;
   },
@@ -439,7 +445,7 @@ const stepper = (a, q, x = '') => `<div class="step"><button data-a="${a}" data-
 
 function links(c, id, g) {
   const p = prices.cards[id], q = encodeURIComponent(`${c.en} ${code(c)} pokemon ${{ es: 'spanish', en: '', pt: 'portuguese', ja: 'japanese' }[g]}`.trim()), a = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
-  return [p?.cm && a(`https://www.cardmarket.com/en/Pokemon/Products?idProduct=${+p.cm}&language=${{ en: 1, es: 4, ja: 7, pt: 8 }[g]}`, 'Cardmarket'), p?.tp && (g === 'en' || g === 'ja') && a(`https://www.tcgplayer.com/product/${+p.tp}`, 'TCGplayer'), a(`https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`, 'eBay vendidas')].filter(Boolean).join('');
+  return [p?.cm && a(`https://www.cardmarket.com/en/Pokemon/Products?idProduct=${+p.cm}&language=${{ en: 1, es: 4, ja: 7, pt: 8 }[g]}`, 'Cardmarket'), (isOwn(id) || (p?.tp && (g === 'en' || g === 'ja'))) && a(`https://www.tcgplayer.com/product/${+(isOwn(id) ? liga[id][0] : p.tp)}`, 'TCGplayer'), a(`https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`, 'eBay vendidas')].filter(Boolean).join('');
 }
 function compare(id, v) {
   const west = isJa(id) ? byId.get(id)?.tw : id, jas = isJa(id) ? [id, ...(jaOf.get(west) || []).filter(x => x !== id)] : jaOf.get(id) || [], rows = [];
@@ -464,7 +470,7 @@ function tmNote(id, v) {
 function drawCard() {
   const id = cur.c, c = byId.get(id), p = prices.cards[id], o = stock().get(id)?.st || {}; if (!c) return sheet(head(id) + '<p>Esta carta ya no está en el catálogo.</p>');
   const vs = vOpts(c); if (!(cur.v in vs)) cur.v = '';
-  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = isLiga(cur.v) ? { mkt: liga[id]?.[cur.v === 'm' ? 3 : 1] || null } : p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !cur.v, tq = tmOf(id, g, cur.v);
+  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = isOwn(id) ? { mkt: liga[id][cur.v === 'h' ? 3 : 1] || null } : isLiga(cur.v) ? { mkt: liga[id]?.[cur.v === 'm' ? 3 : 1] || null } : p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !cur.v, tq = tmOf(id, g, cur.v);
   const fact = (k, x) => x ? `<dt>${k}</dt><dd>${esc(x)}</dd>` : '', langs = Object.keys(LANG).filter(k => k === 'ja' ? isJa(id) || jaOf.has(id) : !isJa(id) || c.tw);
   sheet(`${head(c.es)}
   <div class="seg">${langs.map(k => `<button data-a="clang" data-v="${k}" class="${k === g ? 'on' : ''}">${LANG[k]}</button>`).join('')}</div>
@@ -573,7 +579,7 @@ async function openScan(to) {
   $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>`;
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=6');
+    scan.w = new Worker('escaner.js?v=7');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -606,41 +612,43 @@ function frame() { // recorta lo que se ve en el marco, con un margen alrededor
 async function photo(file) { // plan B: una foto con la carta ocupando casi todo el cuadro
   try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; scan.tilt = null; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
 }
+const enOf = id => byId.get(id).en.replace(/^Basic (?=.* Energy$)/, ''); // 'Basic Fire Energy' y 'Fire Energy' son la misma
 const SURE = .6, GAP = .08; // medidos con fotos simuladas: ver huellas.py
 function onScan(top, seal) {
   const seen = new Map(); for (const [raw, s] of top) { const x = scanLang(raw.split('|')[0]); if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
   // a igual dibujo gana la edición del idioma elegido, y su gemela en el otro alfabeto no cuenta como otra carta
   const side = x => isJa(x.id) === (M.g === 'ja'), l = [...seen].map(([id, s]) => ({ id, s })).sort((a, b) => b.s + side(b) * .06 - a.s - side(a) * .06), a = l[0] || { id: '', s: 0 };
   if (scan.tilt && Date.now() - scan.tilt.t0 > 7000) tiltEnd();
-  const rival = l.find(x => isJa(x.id) === isJa(a.id) && byId.get(x.id).en !== byId.get(a.id).en), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
+  const rival = l.find(x => isJa(x.id) === isJa(a.id) && enOf(x.id) !== enOf(a.id)), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
   if (!a.id && once) return say('No veo una carta en esa foto.');
   if (!good && !once) { scan.streak = 0; scan.miss += a.id ? 1 : 2; if (scan.miss > 3) { if (scan.tilt) tiltEnd(); scan.hold = ''; scan.last = ''; if (scan.miss === 14 || scan.miss === 15) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
-  const nm = byId.get(a.id).en; scan.miss = 0; scan.streak = scan.last === nm ? scan.streak + 1 : 1; scan.last = nm;
+  const nm = enOf(a.id); scan.miss = 0; scan.streak = scan.last === nm ? scan.streak + 1 : 1; scan.last = nm;
   if (scan.hold === nm && !once) { if (scan.tilt) scan.tilt.lost = 0; return; } // la reencontró: sigue midiendo el brillo
   if (scan.streak < 2 && !once) return;
   if (scan.tilt) tiltEnd(); // pasó a otra carta sin aclarar la anterior
-  scan.hold = nm; scan.done = null; scan.tilt = null; scan.unk = false; scan.vs = {}; scan.added = null; scan.list = l.filter((x, i) => once && !good ? i < 6 : byId.get(x.id).en === nm && a.s - x.s < .12).slice(0, 6); // mismas ilustraciones en otras expansiones
+  scan.hold = nm; scan.done = null; scan.tilt = null; scan.unk = false; scan.vs = {}; scan.added = null; scan.list = l.filter((x, i) => once && !good ? i < 6 : enOf(x.id) === nm && a.s - x.s < .12).slice(0, 6); // mismas ilustraciones en otras expansiones
   scan.ask = scan.list.length > 1 && a.s - scan.list[1].s < .04; navigator.vibrate?.(40);
   const can = [...new Set(scan.list.flatMap(x => Object.keys(verOf(x.id))))].join('');
   if (can.length > 1 && !once) scan.tilt = { can, lost: 0, t0: Date.now(), add: scan.auto && good && !scan.ask ? a.id : '' };
-  if (once && seal) for (const x of scan.list) if ('l' in verOf(x.id)) scan.vs[x.id] = 'l'; // en una foto se ve el sello, no el brillo
+  if (once && seal) onlySealed(true); if (once && seal) for (const x of scan.list) if ('l' in verOf(x.id)) scan.vs[x.id] = verOf(x.id).l; // en una foto se ve el sello, no el brillo
   if (once && can.length > 1) { scan.unk = !(seal && !can.includes('m')); if (seal) scan.seen = nm; }
   if (scan.auto && good && !scan.ask && !scan.tilt) scanAdd(a.id); else drawScan();
   scan.list.forEach(x => fetchPrice(x.id).then(() => { if (scan.on && scan.hold === nm) drawScan(); }).catch(() => {}));
 }
 /* versiones que la cámara puede distinguir: letra (n, h, r) -> versión de esa carta */
-function verOf(id) { const o = vOpts(byId.get(id)), r = {}; for (const v in o) if (isLiga(v)) { if (liga[id][4]) r[v] = v; } else if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
+function verOf(id) { const o = vOpts(byId.get(id)), r = {}; if (isOwn(id) && liga[id][4]) return 'h' in o ? { l: '', m: 'h' } : { l: '' }; for (const v in o) if (isLiga(v)) { if (liga[id][4]) r[v] = v; } else if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
 const scanMode = id => { const [v, g, k] = modeFor(id).split('|'); return [scan.vs[id] ?? v, g, k].join('|'); };
 function onShine({ shine, v, sealed }) {
   const t = scan.tilt; if (!t) return;
-  if (sealed && scan.list.length > 1) { // el sello descarta las ediciones que no tienen versión de liga
-    const l = scan.list.filter(x => 'l' in verOf(x.id));
-    if (l.length && l.length < scan.list.length) { scan.list = l; if (l.length === 1) { scan.ask = false; if (scan.auto) t.add = l[0].id; } drawScan(); }
-  }
-  if (sealed && !v) for (const { id } of scan.list) if ('l' in verOf(id) && scan.vs[id] !== 'l') { scan.vs[id] = 'l'; drawScan(); }
+  if (sealed || (v && v !== 'l' && v !== 'm')) onlySealed(sealed);
+  if (sealed && !v) for (const { id } of scan.list) if ('l' in verOf(id) && scan.vs[id] !== verOf(id).l) { scan.vs[id] = verOf(id).l; drawScan(); }
   if (v) for (const { id } of scan.list) { const o = verOf(id); if (v in o) scan.vs[id] = o[v]; }
   if (v) { scan.seen = scan.hold; return tiltEnd(v); }
   t.lost = shine ? 0 : t.lost + 1; if (Date.now() - t.t0 > 7000) tiltEnd();
+}
+function onlySealed(yes) { // con sello, deja solo las ediciones de liga; sin sello, quita las que siempre lo llevan
+  const l = scan.list.filter(x => yes ? 'l' in verOf(x.id) : !(isOwn(x.id) && liga[x.id][4])); if (!l.length || l.length === scan.list.length) return;
+  scan.list = l; if (l.length === 1) { scan.ask = false; if (scan.auto && scan.tilt) scan.tilt.add = l[0].id; } drawScan();
 }
 function tiltEnd(v) { // sin v: salió del marco o no brilló lo suficiente
   const t = scan.tilt; scan.tilt = null; scan.unk = !v; navigator.vibrate?.(v ? [30, 40, 30] : 40);
@@ -651,7 +659,7 @@ function drawScan() {
   say(scan.tilt ? (/^.?l$/.test(scan.tilt.can) ? 'Mirando si tiene el sello de liga.' : 'Inclina la carta de lado a lado para ver dónde brilla.') : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
   $('#sout').innerHTML = scan.list.map(({ id }, i) => {
     const c = byId.get(id), [v, g] = scanMode(id).split('|'), n = stock().get(id)?.total, o = Object.entries(vOpts(c));
-    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g, v) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
+    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || isOwn(id) || isLiga(v) || tmOf(id, g, v) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
   }).join('');
 }
 function scanOut(id, want) { const st = stock(cur.r.id).get(id)?.st || {}, has = k => st[k] > 0, v = want.split('|')[0]; return [has(want) ? want : Object.keys(st).find(k => has(k) && k.split('|')[0] === v) || Object.keys(st).find(has), st]; }

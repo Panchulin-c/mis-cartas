@@ -22,9 +22,12 @@ def main():
     todo = []
     for x in cat['cards']:
         s = cat['sets'][x[0]]; i = s[0] + '-' + x[1]; g = next((g for b, g in ((1, 'en'), (2, 'es'), (4, 'pt'), (8, 'ja')) if x[4] & b), None)
-        if i not in have and i not in skip and (g or not i.startswith('ja:')): todo.append((i, g, s, x))
+        if i not in have and i not in skip and not i.startswith('liga') and (g or not i.startswith('ja:')): todo.append((i, g, s, x))
     liga = load('docs/liga.json', {}) # las de Prize Pack se ven distintas (sello, brillo): llevan huella propia, id|l e id|m
     for i, o in liga.items():
+        if o[5]: # ficha propia: huella normal, salvo que repita la imagen de otra carta
+            if o[5] == 1 and i not in have: todo.append((i, o[0], None, None))
+            continue
         for k, n in (('l', o[0]), ('m', o[2])):
             if o[4] and n and i + '|' + k not in have and (k == 'l' or n != o[0]): todo.append((i + '|' + k, n, None, None))
     def one(t):
