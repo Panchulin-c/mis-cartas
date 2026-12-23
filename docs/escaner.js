@@ -55,7 +55,7 @@ function match(px) {
   const [a, z, dx, dy] = fine[bestV], c = Math.cos(a), n = Math.sin(a); // postura de la carta, punto de partida para seguirla
   track = { h: [GW * z * c, -GH * z * n, IW / 2 + dx * GW, GW * z * n, GH * z * c, IH / 2 + dy * GH, 0, 0], px: px.slice(), seq: [], mv: [] };
   if (out[0][1] < .62) zoom = 1 - zoom;
-  return out.slice(0, 12);
+  return out.slice(0, 20);
 }
 /* ---------- brillo: normal, holo o reverse ----------
    Sigue la carta cuadro a cuadro (perspectiva completa) y mide cuánto cambian sus colores al inclinarla.
@@ -108,13 +108,13 @@ function shine(px) {
   const t = track; if (!t) return null;
   if (!t.ref) { t.ref = sample(t.px, t.h); t.T = new Float32Array(SN); for (let i = 0; i < SN; i++) t.T[i] = .3 * t.ref[i * 3] + .6 * t.ref[i * 3 + 1] + .1 * t.ref[i * 3 + 2]; t.seq.push(t.ref); t.mv.push(t.h); }
   const h = align(px, t.h, t.T); if (!h) return null;
-  t.h = h; const s = sample(px, h);
+  t.h = h; (t.seals ||= [seal(t.px, t.mv[0])]).push(seal(px, h)); const s = sample(px, h);
   for (let c = 0; c < 3; c++) { // iguala brillo y tono general con el primer cuadro
     let g = 1, b = 0; for (let it = 0; it < 4; it++) { let w = 0, x = 0, y = 0, xx = 0, xy = 0; for (let i = c; i < SN * 3; i += 3) { const d = Math.abs(t.ref[i] - g * s[i] - b), k = it && d > 8 ? 8 / d : 1; w += k; x += k * s[i]; y += k * t.ref[i]; xx += k * s[i] * s[i]; xy += k * s[i] * t.ref[i]; } g = (xy - x * y / w) / (xx - x * x / w + 1e-6); b = (y - g * x) / w; }
     for (let i = c; i < SN * 3; i += 3) s[i] = s[i] > 248 ? NaN : g * s[i] + b; // quemado: no dice nada del color
   }
   t.seq.push(s); t.mv.push(h); if (t.seq.length > 40) { t.seq.splice(1, 1); t.mv.splice(1, 1); }
-  return measure(t);
+  const m = measure(t), z = t.seals.slice().sort((a, b) => a - b); m.seal = z[z.length >> 1]; return m;
 }
 function measure(t) {
   const n = t.seq.length, art = [], body = [], d = [0, 0];
@@ -133,9 +133,33 @@ function measure(t) {
   const f = t.mv.map(h => [h[6], h[7], Math.log(Math.hypot(h[0], h[3]) / Math.hypot(h[1], h[4]))]), sp = k => { const a = f.map(x => x[k]).sort((x, y) => x - y); return a[a.length * .9 | 0] - a[a.length * .1 | 0]; };
   return { n, art: q(art), body: q(body), tilt: sp(0) + sp(1) + sp(2) };
 }
+/* ---------- sello de liga (Prize Pack) ----------
+   Siempre el mismo dibujo, en el borde derecho o izquierdo al pie de la ilustración: se busca con una plantilla de 24x18 colores. */
+const TW = 24, TH = 18, SEAL = Int8Array.from(atob('+/LoBfXvCvvvB/nyCgcCBQD8AQL1CQYAB///BgH+BgL0DAX4Awf5/QTz/fz1A/j1DgkCEAwMDQkJJBcUGhUGFBH3JhvpKiLpAvLzCPf4A/nyCgL6CAcCCAUECwEHCwH0CQH6Bfv1BPv5Awf6CAb6Awb5Avz3+/fyDA0AFBAJDwgHIhEKExEFFRT7JhzrKiHp/fn3AP/7/Pn0AgH2DAH8CQH8CwHzCfzv/Pvy//71/wT3/v3w/gDu9/33/vv39O7tCfsADgYJDgQIIxYMFBQFExQAJh3tJyLp/vr6AQD9DAD+Avv9B/vvFATqEQHzCvnt/fnqBQDy+AHy+P7z+PTr8fLr8PDo8Ov0Bv4ACgUCDwoIJBgLGRMKFRH+Ih7xKiLw8e3o7Ovo7uvl7uvm7efn7OXf7+fk7+rn8ejn8unn6OXm4+Hg5uHg5+Ph6OPm6eLl7ebn7Onr7Ojs7u3u7+3r7ObmAf/tIB/97Ovr6unq6urq6urp6ero6ejnBAUDFxkZD/j5E+zsEe3tEuzsEOvrEOvrEuvsEezuFeztFeztFezuFe3uFOzsF+3u/+vo9vvnsLCxsK+ww8LC/v0ACAQC7e7tMjMyOTg3NRwbKsPHMr7CMb7CMb7CMb7CMb7DMb7DMr7DM77CMb7BMr7BL77DLb7BKOLk6+nis7GzxMXGFxkYMhkXL+TnLu3vNA0LL9ziNQICL/X1Mbq9M7i9M7i9NLe9NLi9NLm9Mri9M7q8M7m9Mri9Mbu+Lr7CK97h6unhysvLMTAwMicmMOjqMsnJL7zAMru+Mbu+LrrBK9PULdzaM7m9M7m9NLi9M7i+L8vPM/P2NAQGL+nuMru/Mbu+Lr7CK97i6ejj2NjXNS4rJ9PUHufkDe3sE+bmGdrdEdjaB9jYIfLxNRkULMzONLi9Mbq9Mb7CNAkKOjw7PTw6ODU0MgUEL77DLb7CKt3g6unhxcDCKezsJNrYBvr7NDM08fDy4+Lh+Pj3CAoJLCwtPD08OigkL7zAMM/RNQEBOjY0PT0+PT49PTo6OTQyLdbWL77CK93f6ungzsrIIdja/t/e7eXl//n76urqMTEyPT09Pj4+PT4+PT49NickLru+Mrq9LNHVOzc0PT0+PT09OTo5OSopKcDGL77CKt7f6eng8PHy/vDzAf39Hx8fFBMTISIjPDw8Pj4+Pj4+Pj4+Pj4+PDc3MgYFMefmK9PXOCMfPDw8Ozo5Ojg4OAoHL7zALb3BK97f6unf5+rpCQkJNjU2Ojo6Pj4+Pj4+Pj4+Pj4/Pj4+Pj4+Pj4+PT4+PD09PDs8PDc3ODIxOzo6NCUkNfPzL73CM7m+Lr7CLN7f6+nftLSz3N3dGhoaODg4PDw9Pj4+Pj4+Pj4+PT09OTk5ODg4PDw8Pj4+Pj4+Pj4+PT4+PT09NSEgLb3AMrm9Mbu+Lb3CK97f6ungr6+vsK+vu728/v7+NDQ0Nzc3Ojo6ODg4IiIi3Nzc1dXVFxcXPDw8Pj4+Pj4+Pj4+Pj4+Ozk2MO7tNL3DLsTKLcTILN7g6unfr6+vr6+vra2ssLCwvLy8yMnJzc7OwcHCsrKyrq2urayuuru6IyMjPj4+Pj4+Pj4+Pj4+PT09NSwqMMvQL/XzLwcHKeDi6urir6+vrq6urKysrayrraysraysraysraysraysraytrayssbGxLS8vPj4+Pj4+Pj4+Pj09PT08Ozo5MObqLgMFLPf3KuDi6uri'), c => c.charCodeAt(0));
+const SEALED = .5; // medido: 93% de las que tienen sello lo pasa y ninguna de 120 sin sello
+const SEALN = Math.sqrt(SEAL.reduce((a, x) => a + x * x, 0));
+function seal(px, h) { // mayor parecido con el sello, de -1 a 1
+  let best = -1;
+  for (const [x0, x1] of [[86, 120], [0, 32]]) {
+    const w = x1 - x0, y0 = 40, hh = 82, C = new Float32Array(w * hh * 3);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const [X, Y] = warp(h, (x0 + x + .5) / 120 - .5, (y0 + y + .5) / 165 - .5); for (let c = 0; c < 3; c++) C[(y * w + x) * 3 + c] = bil(px, X, Y, c); }
+    for (let y = 0; y + TH <= hh; y++) for (let x = 0; x + TW <= w; x++) {
+      let a = 0, aa = 0, ab = 0, k = 0;
+      for (let j = 0; j < TH; j++) for (let p = ((y + j) * w + x) * 3, e = p + TW * 3; p < e; p++) { const v = C[p]; a += v; aa += v * v; ab += v * SEAL[k++]; }
+      const s = ab / (SEALN * Math.sqrt(aa - a * a / k + 1e-3)); if (s > best) best = s;
+    }
+  }
+  return best;
+}
 // can: versiones que existen de la carta, con letras n, h, r. Devuelve una de ellas o '' si no está claro.
 function decide(m, can) {
-  if (!m || m.n < 5) return '';
+  if (!m) return '';
+  if (can.includes('l')) { // primero el sello: no hace falta inclinar la carta para verlo
+    if (m.n < 4 || (m.seal >= .4 && m.seal < SEALED && m.n < 14)) return '';
+    if (m.seal >= SEALED) return !can.includes('m') ? 'l' : m.n >= 5 && Math.max(m.art, m.body) > 7 ? 'm' : m.n >= 12 && m.tilt > .1 && Math.max(m.art, m.body) < 3.5 ? 'l' : '';
+    can = can.replace(/[lm]/g, ''); if (can.length === 1) return can;
+  }
+  if (m.n < 5) return '';
   const { art: a, body: b } = m, has = x => can.includes(x);
   if (has('r') && b > 6 && b > 1.4 * a) return 'r';
   if (has('h') && a > (has('n') ? 7 : 5.5) && a > 1.6 * b) return 'h';
@@ -146,7 +170,7 @@ onmessage = async e => {
   try {
     await (ready ||= load()); const d = e.data; if (!d) return postMessage({ ready: N });
     const t = performance.now();
-    if (d.can) { const m = shine(d.px), v = decide(m, d.can); if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', ms: performance.now() - t }); }
-    postMessage({ top: match(d.px), ms: performance.now() - t });
+    if (d.can) { const m = shine(d.px), v = decide(m, d.can); if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && m.seal >= SEALED, ms: performance.now() - t }); }
+    const top = match(d.px); postMessage({ top, seal: d.once && track && top[0]?.[1] > .5 && seal(track.px, track.h) >= SEALED, ms: performance.now() - t });
   } catch (x) { ready = null; postMessage({ error: String(x.message || x) }); }
 };

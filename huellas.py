@@ -23,10 +23,15 @@ def main():
     for x in cat['cards']:
         s = cat['sets'][x[0]]; i = s[0] + '-' + x[1]; g = next((g for b, g in ((1, 'en'), (2, 'es'), (4, 'pt'), (8, 'ja')) if x[4] & b), None)
         if i not in have and i not in skip and (g or not i.startswith('ja:')): todo.append((i, g, s, x))
+    liga = load('docs/liga.json', {}) # las de Prize Pack se ven distintas (sello, brillo): llevan huella propia, id|l e id|m
+    for i, o in liga.items():
+        for k, n in (('l', o[0]), ('m', o[2])):
+            if o[4] and n and i + '|' + k not in have and (k == 'l' or n != o[0]): todo.append((i + '|' + k, n, None, None))
     def one(t):
         i, g, s, x = t
         try:
-            if g and s[5]: u = f'https://assets.tcgdex.net/{g}/{s[5]}/{x[1]}/low.webp'; n = 0
+            if s is None: u = f'https://tcgplayer-cdn.tcgplayer.com/product/{g}_in_200x200.jpg'; n = 0
+            elif g and s[5]: u = f'https://assets.tcgdex.net/{g}/{s[5]}/{x[1]}/low.webp'; n = 0
             else:
                 d = json.loads(get('https://api.tcgdex.net/v2/en/cards/' + urllib.parse.quote(i)))
                 ids = [v.get('productId') for v in ((d.get('pricing') or {}).get('tcgplayer') or {}).values() if isinstance(v, dict)] + [(v.get('thirdParty') or {}).get('tcgplayer') for v in d.get('variants_detailed') or [] if not v.get('stamp')]

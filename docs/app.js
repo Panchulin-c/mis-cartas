@@ -14,7 +14,7 @@ const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const today = () => new Date().toLocaleDateString('sv');
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-const VAR = { '': 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición' };
+const VAR = { '': 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición', l: 'Liga', m: 'Liga holo' };
 const LANG = { es: 'Español', en: 'Inglés', pt: 'Portugués', ja: 'Japonés' }, LS = { es: 'ES', en: 'EN', pt: 'PT', ja: 'JP' }, LBIT = { en: 1, es: 2, pt: 4, ja: 8 };
 const COND = { '': 'Casi nueva (NM)', lp: 'Poco uso (LP)', mp: 'Uso moderado (MP)', hp: 'Muy usada (HP)', dm: 'Dañada (DMG)' };
 const TYPE = { Grass: 'Planta', Fire: 'Fuego', Water: 'Agua', Lightning: 'Rayo', Psychic: 'Psíquico', Fighting: 'Lucha', Darkness: 'Oscuridad', Metal: 'Metal', Fairy: 'Hada', Dragon: 'Dragón', Colorless: 'Incoloro', Trainer: 'Entrenador', Energy: 'Energía' };
@@ -119,8 +119,9 @@ async function loadTm() {
   } catch {}
 }
 const westOf = id => isJa(id) ? byId.get(id)?.tw : id;
-const tmCard = id => { const w = westOf(id), t = w && tm.cards[w]; return t && !t.none ? t : null; };
-function tmOf(id, g) { const t = tmCard(id), x = t && (g ? t.by?.[g] : t.all); return x && x.n > 0 && (x.mkt || x.mid || x.low) ? x : null; }
+const tmKey = (w, v) => isLiga(v) ? `${w}|${v}` : w; // las de liga son otra ficha en TCGMatch
+const tmCard = (id, v) => { const w = westOf(id), t = w && tm.cards[tmKey(w, v)]; return t && !t.none ? t : null; };
+function tmOf(id, g, v) { const t = tmCard(id, v), x = t && (g ? t.by?.[g] : t.all); return x && x.n > 0 && (x.mkt || x.mid || x.low) ? x : null; }
 const tmVal = x => convert(x.mkt || x.mid || x.low, 'CLP');
 const tmUrl = t => `https://tcgmatch.cl/producto/catalogo/${+t.id}`;
 
@@ -192,6 +193,7 @@ function useCatalog(c) {
   c.cards.forEach((x, i) => { if (x[11] >= 0) { const w = cards[x[11]]; cards[i].tw = w.id; if (!jaOf.has(w.id)) jaOf.set(w.id, []); jaOf.get(w.id).push(cards[i].id); } });
 }
 async function loadCatalog() {
+  getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
 }
@@ -232,9 +234,12 @@ const rarOf = c => { const x = (rars[c.ra] || '').trim(); return RAR[x] || x; };
 const vOpts = c => { // versiones que existen de esa carta; '' es la principal
   const b = c?.vb || 0, o = { '': b & 1 || !(b & 2) ? 'Normal' : 'Holo' };
   if (b & 1 && b & 2) o.h = 'Holo'; if (b & 4) o.r = 'Reverse'; if (b & 8) o.f = '1ª edición';
+  const x = c && liga[c.id]; if (x) { o.l = 'Liga'; if (x[2]) o.m = 'Liga holo'; }
   return o;
 };
 const vName = (id, v) => vOpts(byId.get(id))[v] || VAR[v];
+let liga = {}; // cartas con sello de liga: id -> [producto, USD, productoHolo, USDholo, 1 si es Prize Pack]
+const isLiga = v => v === 'l' || v === 'm';
 let extra = {}; // cartas sin imagen en TCGdex -> producto de TCGplayer
 function imgUrl(c, hi, g) {
   if (c && (!c.f || !c.set.p) && extra[c.id]) return `https://tcgplayer-cdn.tcgplayer.com/product/${+extra[c.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`;
@@ -272,13 +277,14 @@ function convert(x, from, to = conf().cur) {
 const mpId = (c, v, g) => `mp:${c}|${v || ''}|${g || ''}`;
 function mine(c, v, g) { const m = recs.get(mpId(c, v, g)); return m && !m.del ? convert(m.val, m.cur) : null; }
 function market(c, v, src) { // precio de una fuente, en mi moneda
+  if (isLiga(v)) return src === 'usd' ? convert(liga[c]?.[v === 'm' ? 3 : 1] || null, 'USD') : null;
   const o = prices.cards[c]?.[src]; if (!o) return null;
   return convert(v === 'h' ? o.h : v === 'r' ? o.r : v === 'f' ? o.f : o.n ?? o.h ?? o.r, src.toUpperCase());
 }
 function price(c, v = '', g = '') {
   if (isJa(c)) g = 'ja';
   const m = mine(c, v, g); if (m != null) return m;
-  if (conf().src === 'auto' && !v) { const t = tmOf(c, g); if (t) return tmVal(t); } // TCGMatch no separa holo de reverse
+  if (conf().src === 'auto' && (!v || isLiga(v))) { const t = tmOf(c, g, v); if (t) return tmVal(t); } // TCGMatch no separa holo de reverse
   const s = conf().src, first = s === 'usd' || s === 'eur' ? s : ['es', 'pt', 'ja'].includes(g) ? 'eur' : 'usd';
   return market(c, v, first) ?? market(c, v, first === 'usd' ? 'eur' : 'usd');
 }
@@ -439,29 +445,30 @@ function compare(id, v) {
   const west = isJa(id) ? byId.get(id)?.tw : id, jas = isJa(id) ? [id, ...(jaOf.get(west) || []).filter(x => x !== id)] : jaOf.get(id) || [], rows = [];
   if (west) { const w = byId.get(west), vv = v in vOpts(w) ? v : ''; for (const g of ['es', 'en', 'pt']) { const m = mine(west, vv, g), a = market(west, vv, g === 'en' ? 'usd' : 'eur'), b = a ?? market(west, vv, g === 'en' ? 'eur' : 'usd'); rows.push({ id: west, g, x: m ?? b, t: m != null ? 'Tu precio' : b == null ? 'Sin precio' : (g === 'en') === (a != null) ? 'TCGplayer, EE. UU.' : 'Cardmarket, todos los idiomas', no: !(w.a & LBIT[g]) }); } }
   for (const j of jas.slice(0, 3)) { const jv = v in vOpts(byId.get(j)) ? v : '', m = mine(j, jv, 'ja'), e = market(j, jv, 'eur'); rows.push({ id: j, g: 'ja', x: m ?? e ?? market(j, jv, 'usd'), t: `${m != null ? 'Tu precio' : e != null ? 'Cardmarket, japonesas' : 'TCGplayer'} · ${setCode(byId.get(j))} ${code(byId.get(j))}` }); }
-  for (const r of rows) { const t = tmOf(r.id, r.g); if (t && !(r.g === 'ja' && r.id !== jas[0])) { r.m = t; r.no = false; } }
-  if (!jas.length && west && tmOf(west, 'ja')) rows.push({ id: west, g: 'ja', x: null, t: '', m: tmOf(west, 'ja') });
+  for (const r of rows) { const t = isLiga(v) && isJa(r.id) ? null : tmOf(r.id, r.g, v); if (t && !(r.g === 'ja' && r.id !== jas[0])) { r.m = t; r.no = false; } }
+  if (!jas.length && west && !isLiga(v) && tmOf(west, 'ja')) rows.push({ id: west, g: 'ja', x: null, t: '', m: tmOf(west, 'ja') });
   const cl = rows.filter(r => r.m).length > 1, val = r => cl ? r.m && tmVal(r.m) : r.x, ok = rows.filter(r => val(r) != null && !r.no), min = Math.min(...ok.map(val)), max = Math.max(...ok.map(val));
-  const one = r => `<div class="cmp"><button class="t" data-a="card" data-c="${esc(r.id)}" data-g="${r.g}"><b>${LANG[r.g]}</b>${r.m ? `<small>TCGMatch, ${+r.m.n} ${r.m.n === 1 ? 'vendedor' : 'vendedores'}, desde ${money(convert(r.m.low, 'CLP'))}</small>` : ''}${r.no ? '<small>No figura en este idioma</small>' : r.x != null || !r.m ? `<small>${esc(r.t)}${r.m && r.x != null ? ' ' + money(r.x) : ''}</small>` : ''}</button><div><b class="num">${r.no ? '—' : money(r.m ? tmVal(r.m) : r.x)}</b>${!r.no && val(r) === min && max > min ? '<span class="tag win">Más barata</span>' : ''}</div><div class="lk">${r.m ? `<a href="${tmUrl(tmCard(r.id))}" target="_blank" rel="noopener">TCGMatch</a>` : ''}${r.no ? '' : links(byId.get(r.id), r.id, r.g)}</div>${val(r) != null && !r.no ? `<div class="bar2"><i style="width:${Math.max(3, val(r) / max * 100)}%"></i></div>` : ''}</div>`;
-  return `<div class="side"><h3><span>Comparar por idioma</span></h3>${rows.map(one).join('')}${tmNote(id)}
+  const one = r => `<div class="cmp"><button class="t" data-a="card" data-c="${esc(r.id)}" data-g="${r.g}"><b>${LANG[r.g]}</b>${r.m ? `<small>TCGMatch, ${+r.m.n} ${r.m.n === 1 ? 'vendedor' : 'vendedores'}, desde ${money(convert(r.m.low, 'CLP'))}</small>` : ''}${r.no ? '<small>No figura en este idioma</small>' : r.x != null || !r.m ? `<small>${esc(r.t)}${r.m && r.x != null ? ' ' + money(r.x) : ''}</small>` : ''}</button><div><b class="num">${r.no ? '—' : money(r.m ? tmVal(r.m) : r.x)}</b>${!r.no && val(r) === min && max > min ? '<span class="tag win">Más barata</span>' : ''}</div><div class="lk">${r.m ? `<a href="${tmUrl(tmCard(r.id, v))}" target="_blank" rel="noopener">TCGMatch</a>` : ''}${r.no ? '' : links(byId.get(r.id), r.id, r.g)}</div>${val(r) != null && !r.no ? `<div class="bar2"><i style="width:${Math.max(3, val(r) / max * 100)}%"></i></div>` : ''}</div>`;
+  return `<div class="side"><h3><span>Comparar por idioma</span></h3>${rows.map(one).join('')}${tmNote(id, v)}
   ${!west ? '<p class="dim">No encontré su versión occidental.</p>' : !jas.length ? '<p class="dim">No encontré su versión japonesa.</p>' : ''}<p class="dim">${cl ? 'La más barata se elige entre precios de TCGMatch. ' : ''}Cardmarket junta español, inglés y portugués en un solo precio.</p></div>`;
 }
-function tmNote(id) {
-  const w = westOf(id), t = w && tm.cards[w]; if (!w) return '<p class="dim">TCGMatch no se puede consultar para esta carta.</p>';
-  if (t && !t.none) return `<p class="dim">TCGMatch: revisado el ${new Date(t.at).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}. ${t.all?.n ? '' : 'No hay vendedores ahora. '}No separa normal, holo y reverse.</p>`;
+function tmNote(id, v) {
+  if (isLiga(v) && isJa(id)) return ''; if (!isLiga(v)) v = '';
+  const w = westOf(id), t = w && tm.cards[tmKey(w, v)]; if (!w) return '<p class="dim">TCGMatch no se puede consultar para esta carta.</p>';
+  if (t && !t.none) return `<p class="dim">TCGMatch: revisado el ${new Date(t.at).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}. ${t.all?.n ? '' : 'No hay vendedores ahora. '}${v ? 'Precio de la versión con sello de liga.' : 'No separa normal, holo y reverse.'}</p>`;
   if (t) return '<p class="dim">No encontré esta carta en TCGMatch.</p>';
   if (!key) return '<p class="dim">Conecta la app en Ajustes para ver precios de TCGMatch.</p>';
-  const used = [...recs.values()].some(r => !r.del && [...(r.lines || []), ...(r.out || []), ...(r.in || []), r.type === 'watch' ? r : {}].some(l => l.c && westOf(l.c) === w));
-  return used ? '<p class="note">Buscando en TCGMatch. Suele tardar entre 1 y 3 minutos.</p>' : `<button data-a="watch" data-c="${esc(w)}">Buscar precio en TCGMatch</button>`;
+  const used = [...recs.values()].some(r => !r.del && [...(r.lines || []), ...(r.out || []), ...(r.in || []), r.type === 'watch' ? r : {}].some(l => l.c && westOf(l.c) === w && (isLiga(l.v) ? l.v : '') === v));
+  return used ? '<p class="note">Buscando en TCGMatch. Suele tardar entre 1 y 3 minutos.</p>' : `<button data-a="watch" data-c="${esc(w)}" data-v="${v}">Buscar precio en TCGMatch</button>`;
 }
 function drawCard() {
   const id = cur.c, c = byId.get(id), p = prices.cards[id], o = stock().get(id)?.st || {}; if (!c) return sheet(head(id) + '<p>Esta carta ya no está en el catálogo.</p>');
   const vs = vOpts(c); if (!(cur.v in vs)) cur.v = '';
-  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !['h', 'r', 'f'].includes(cur.v), tq = tmOf(id, g);
+  const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = isLiga(cur.v) ? { mkt: liga[id]?.[cur.v === 'm' ? 3 : 1] || null } : p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !cur.v, tq = tmOf(id, g, cur.v);
   const fact = (k, x) => x ? `<dt>${k}</dt><dd>${esc(x)}</dd>` : '', langs = Object.keys(LANG).filter(k => k === 'ja' ? isJa(id) || jaOf.has(id) : !isJa(id) || c.tw);
   sheet(`${head(c.es)}
   <div class="seg">${langs.map(k => `<button data-a="clang" data-v="${k}" class="${k === g ? 'on' : ''}">${LANG[k]}</button>`).join('')}</div>
-  <div class="big${cur.zoom ? ' zoom' : ''}"><button class="zb" data-a="zoom" aria-label="${cur.zoom ? 'Reducir' : 'Ampliar'} imagen">${pic(id, 1, g)}</button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : conf().src === 'auto' && !cur.v && tq ? ', en TCGMatch' : ', precio internacional'}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p>
+  <div class="big${cur.zoom ? ' zoom' : ''}"><button class="zb" data-a="zoom" aria-label="${cur.zoom ? 'Reducir' : 'Ampliar'} imagen">${pic(id, 1, g)}</button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : conf().src === 'auto' && (!cur.v || isLiga(cur.v)) && tq ? ', en TCGMatch' : ', precio internacional'}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p>
   <dl>${fact('Número', code(c))}${fact('Expansión', c.set.es)}${fact('Código', setCode(c))}${fact('Rareza', rarOf(c))}${fact('Tipo', TYPE[types[c.ty]])}${fact('Versiones', Object.values(vs).join(', '))}${fact('PS', p?.hp)}${fact('Ilustrador', p?.il)}${fact('Salida', c.set.d && fecha(c.set.d))}${fact('Inglés', c.en !== c.es && c.en)}${fact('Japonés', c.ja || (jaOf.has(id) && byId.get(jaOf.get(id)[0]).ja))}</dl></div></div>
   <div class="side"><h3><span>Mi colección</span><span class="num">${stock().get(id)?.total || 0}</span></h3>
   <div class="two"><label>Versión<select id="cv">${opts(vs, cur.v)}</select></label><label>Estado<select id="ck">${opts(COND, cur.kd)}</select></label></div>
@@ -566,8 +573,8 @@ async function openScan(to) {
   $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>`;
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=5');
-    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top) : onShine(e.data); };
+    scan.w = new Worker('escaner.js?v=6');
+    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
   scan.w.postMessage(null);
@@ -589,7 +596,7 @@ function closeScan() {
 }
 const say = t => { $('#smsg').textContent = t; };
 const cv = document.createElement('canvas'); cv.width = 150; cv.height = 206; const cx = cv.getContext('2d', { willReadFrequently: true });
-function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, can: scan.tilt?.lost < 3 ? scan.tilt.can : '' }); }
+function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, can: scan.tilt?.lost < 3 ? scan.tilt.can : '', once: scan.once }); }
 function frame() { // recorta lo que se ve en el marco, con un margen alrededor
   const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden || (!(scan.tilt?.lost < 3) && Date.now() - scan.sent < 250)) return;
   const a = v.getBoundingClientRect(), b = $('#guide').getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight);
@@ -600,13 +607,14 @@ async function photo(file) { // plan B: una foto con la carta ocupando casi todo
   try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; scan.tilt = null; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
 }
 const SURE = .6, GAP = .08; // medidos con fotos simuladas: ver huellas.py
-function onScan(top) {
-  const seen = new Map(); for (const [id, s] of top) { const x = scanLang(id); if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
-  const l = [...seen].map(([id, s]) => ({ id, s })), a = l[0] || { id: '', s: 0 };
+function onScan(top, seal) {
+  const seen = new Map(); for (const [raw, s] of top) { const x = scanLang(raw.split('|')[0]); if (byId.has(x) && !seen.has(x)) seen.set(x, s); }
+  // a igual dibujo gana la edición del idioma elegido, y su gemela en el otro alfabeto no cuenta como otra carta
+  const side = x => isJa(x.id) === (M.g === 'ja'), l = [...seen].map(([id, s]) => ({ id, s })).sort((a, b) => b.s + side(b) * .06 - a.s - side(a) * .06), a = l[0] || { id: '', s: 0 };
   if (scan.tilt && Date.now() - scan.tilt.t0 > 7000) tiltEnd();
-  const rival = l.find(x => byId.get(x.id).en !== byId.get(a.id).en), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
+  const rival = l.find(x => isJa(x.id) === isJa(a.id) && byId.get(x.id).en !== byId.get(a.id).en), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
   if (!a.id && once) return say('No veo una carta en esa foto.');
-  if (!good && !once) { scan.streak = 0; if (++scan.miss > 3) { if (scan.tilt) tiltEnd(); scan.hold = ''; scan.last = ''; if (scan.miss === 14) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
+  if (!good && !once) { scan.streak = 0; scan.miss += a.id ? 1 : 2; if (scan.miss > 3) { if (scan.tilt) tiltEnd(); scan.hold = ''; scan.last = ''; if (scan.miss === 14 || scan.miss === 15) say('No la reconozco. Acércala, evita reflejos y usa buena luz.'); } return; }
   const nm = byId.get(a.id).en; scan.miss = 0; scan.streak = scan.last === nm ? scan.streak + 1 : 1; scan.last = nm;
   if (scan.hold === nm && !once) { if (scan.tilt) scan.tilt.lost = 0; return; } // la reencontró: sigue midiendo el brillo
   if (scan.streak < 2 && !once) return;
@@ -615,15 +623,21 @@ function onScan(top) {
   scan.ask = scan.list.length > 1 && a.s - scan.list[1].s < .04; navigator.vibrate?.(40);
   const can = [...new Set(scan.list.flatMap(x => Object.keys(verOf(x.id))))].join('');
   if (can.length > 1 && !once) scan.tilt = { can, lost: 0, t0: Date.now(), add: scan.auto && good && !scan.ask ? a.id : '' };
-  if (once && can.length > 1) scan.unk = true;
+  if (once && seal) for (const x of scan.list) if ('l' in verOf(x.id)) scan.vs[x.id] = 'l'; // en una foto se ve el sello, no el brillo
+  if (once && can.length > 1) { scan.unk = !(seal && !can.includes('m')); if (seal) scan.seen = nm; }
   if (scan.auto && good && !scan.ask && !scan.tilt) scanAdd(a.id); else drawScan();
   scan.list.forEach(x => fetchPrice(x.id).then(() => { if (scan.on && scan.hold === nm) drawScan(); }).catch(() => {}));
 }
 /* versiones que la cámara puede distinguir: letra (n, h, r) -> versión de esa carta */
-function verOf(id) { const o = vOpts(byId.get(id)), r = {}; for (const v in o) if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
+function verOf(id) { const o = vOpts(byId.get(id)), r = {}; for (const v in o) if (isLiga(v)) { if (liga[id][4]) r[v] = v; } else if (v !== 'f') r[o[v] === 'Normal' ? 'n' : o[v] === 'Holo' ? 'h' : 'r'] = v; return r; }
 const scanMode = id => { const [v, g, k] = modeFor(id).split('|'); return [scan.vs[id] ?? v, g, k].join('|'); };
-function onShine({ shine, v }) {
+function onShine({ shine, v, sealed }) {
   const t = scan.tilt; if (!t) return;
+  if (sealed && scan.list.length > 1) { // el sello descarta las ediciones que no tienen versión de liga
+    const l = scan.list.filter(x => 'l' in verOf(x.id));
+    if (l.length && l.length < scan.list.length) { scan.list = l; if (l.length === 1) { scan.ask = false; if (scan.auto) t.add = l[0].id; } drawScan(); }
+  }
+  if (sealed && !v) for (const { id } of scan.list) if ('l' in verOf(id) && scan.vs[id] !== 'l') { scan.vs[id] = 'l'; drawScan(); }
   if (v) for (const { id } of scan.list) { const o = verOf(id); if (v in o) scan.vs[id] = o[v]; }
   if (v) { scan.seen = scan.hold; return tiltEnd(v); }
   t.lost = shine ? 0 : t.lost + 1; if (Date.now() - t.t0 > 7000) tiltEnd();
@@ -634,10 +648,10 @@ function tiltEnd(v) { // sin v: salió del marco o no brilló lo suficiente
 }
 function drawScan() {
   const one = scan.list.find(x => Object.keys(vOpts(byId.get(x.id))).length > 1), vn = one && vName(one.id, scanMode(one.id).split('|')[0]), ok = scan.done === scan.hold;
-  say(scan.tilt ? 'Inclina la carta de lado a lado para ver dónde brilla.' : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
+  say(scan.tilt ? (/^.?l$/.test(scan.tilt.can) ? 'Mirando si tiene el sello de liga.' : 'Inclina la carta de lado a lado para ver dónde brilla.') : ok ? (scan.unk && vn ? `Agregada como ${vn}, sin confirmar. Tócala abajo si es otra.` : `Agregada${vn ? ' como ' + vn : ''}. Pon la siguiente carta.`) : scan.ask ? 'Hay ediciones muy parecidas. Compara el número y elige.' : scan.unk ? 'No pude ver si brilla. Elige la versión y toca +.' : vn && scan.seen === scan.hold ? `Parece ${vn}. Toca + para agregarla.` : 'Toca + para agregarla.');
   $('#sout').innerHTML = scan.list.map(({ id }, i) => {
     const c = byId.get(id), [v, g] = scanMode(id).split('|'), n = stock().get(id)?.total, o = Object.entries(vOpts(c));
-    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
+    return `<div class="row${i ? '' : ' first'}">${pic(id, 0, g)}<div class="t">${esc(c.es)}<small><b>${esc(code(c))}</b> · ${esc(setCode(c))} · ${esc(c.set.es)}${n ? ` · tienes ${n}` : ''}</small></div><b class="num">${prices.cards[id] || tmOf(id, g, v) ? money(price(id, v, g)) : ''}</b><button class="plus pri" data-a="scanadd" data-c="${esc(id)}" aria-label="Agregar ${esc(c.es)} ${esc(code(c))}">+</button></div>${o.length > 1 ? `<div class="seg ver">${o.map(([k, t]) => `<button data-a="scanver" data-c="${esc(id)}" data-v="${k}" aria-pressed="${k === v}" class="${k === v ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}`;
   }).join('');
 }
 function scanOut(id, want) { const st = stock(cur.r.id).get(id)?.st || {}, has = k => st[k] > 0, v = want.split('|')[0]; return [has(want) ? want : Object.keys(st).find(k => has(k) && k.split('|')[0] === v) || Object.keys(st).find(has), st]; }
@@ -684,7 +698,7 @@ const ACT = {
   tap: e => { tap(e.c, e.st, +e.d); if (cur?.k === 'card') drawCard(); },
   card: e => openCard(e.c, e.st, e.g),
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
-  watch: e => { put({ id: 'watch:' + e.c, type: 'watch', c: e.c }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
+  watch: e => { put({ id: 'watch:' + tmKey(e.c, e.v), type: 'watch', c: e.c, v: e.v || '' }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
   zoom: () => { cur.zoom = !cur.zoom; drawCard(); },
   savemp: () => {
     const g = isJa(cur.c) ? 'ja' : cur.g, id = mpId(cur.c, cur.v, g), x = $('#mp').value, old = recs.get(id);
@@ -808,7 +822,7 @@ async function boot2() { loadCatalog(); await sync(); loadPrices(); }
 (async () => {
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra;
+  Object.assign(meta, await kvGet('meta')); prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   render(); boot2();
   navigator.storage?.persist?.();
