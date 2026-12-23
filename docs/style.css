@@ -161,3 +161,4 @@ label.ck{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink
 /* mazos recomendados */
 .subs.two2{grid-template-columns:1fr 1fr}
 .deck.meta{align-content:space-between;gap:12px}.mt{display:flex;gap:14px;align-items:center;text-align:start;background:none;padding:0;font-weight:400;min-height:0}.mt .pic{width:72px;flex:none}.mt>span{display:grid;gap:4px;min-width:0}.deck.meta .pri,.deck.meta>button:last-child:not(.mt){width:100%}.deck.meta>button:last-child:not(.pri){background:light-dark(#fff,#0c1326)}
+.seg.subs+.seg.subs{margin-top:-8px}.mt>span>span{overflow-wrap:anywhere}

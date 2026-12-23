@@ -632,7 +632,7 @@ const VIEWS = {
     return top + `<div class="tools"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button></div>${l.length ? `<div class="decks">${l.map(d => {
       const s = deckStat(d), r = tally(all('game').filter(x => x.deck === d.id));
       return `<button class="deck" data-a="deck" data-id="${esc(d.id)}"><strong>${esc(d.name)}</strong><span>${s.n} cartas · ${money(s.val)}</span><span>${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : s.n ? 'Lo tienes completo' : 'Sin cartas todavía'}</span>${r.n ? `<span>${r.w}G ${r.l}P ${r.t}E · ${r.pct}% ganadas</span>${meter(r)}` : '<span class="dim">Sin partidas</span>'}</button>`;
-    }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.', '<button data-a="dsub" data-v="meta">Ver los 30 mazos recomendados</button>')}`;
+    }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.', '<button data-a="dsub" data-v="meta">Ver mazos recomendados</button>')}`;
   },
   games() {
     const decks = all('deck').sort((a, b) => a.name.localeCompare(b.name)), games = all('game').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
@@ -640,7 +640,7 @@ const VIEWS = {
     if (!decks.some(d => d.id === g.deck)) g.deck = decks[0].id;
     const seen = new Map(); for (const x of games) seen.set(x.opp, (seen.get(x.opp) || 0) + 1);
     const opps = [...seen].filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
-    for (const d of rec30.decks) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
+    for (const d of metaAll()) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
     const mine = games.filter(x => x.deck === g.deck), t = tally(mine), vs = new Map();
     for (const x of mine) { const k = x.opp || 'Sin anotar'; if (!vs.has(k)) vs.set(k, []); vs.get(k).push(x); }
     const turn = f => { const r = tally(mine.filter(x => x.first === f)); return r.n ? `${r.pct}% (${r.n})` : '—'; };
@@ -671,20 +671,23 @@ function deckStat(d) { // cuenta como tuya cualquier edición con el mismo nombr
 }
 
 /* ---------- mazos recomendados (torneos en línea de Limitless, docs/meta.json) ---------- */
-let rec30 = { decks: [], p: {} }, dsub = 'mine', msort = 'n';
+let rec30 = { decks: [], p: {} }, dsub = 'mine', msort = 'n', msrc = ls.get('msrc') || 'live';
+const metaAll = () => [...rec30.live?.decks || [], ...rec30.decks], metaBy = id => metaAll().find(x => x.id === id);
 const metaLines = d => d.l.map(([c, q]) => ({ c, q })), saved = id => all('deck').find(r => r.from === id), pct1 = x => x.toLocaleString('es-CL', { maximumFractionDigits: 1 }) + '%';
 function metaHtml() {
   if (!rec30.decks.length) return empty('Aún no se cargan los mazos recomendados. Revisa tu conexión y vuelve a entrar.');
-  const l = rec30.decks.map((d, i) => ({ d, i, s: deckStat({ lines: metaLines(d) }) })), by = { n: (a, b) => a.i - b.i, w: (a, b) => b.d.w - a.d.w, miss: (a, b) => a.s.cost - b.s.cost, val: (a, b) => a.s.val - b.s.val };
-  return `<p class="dim">Los 30 más jugados en ${rec30.t} torneos en línea de <a href="https://play.limitlesstcg.com/decks?format=STANDARD" target="_blank" rel="noopener">Limitless</a>, del ${esc(fecha(rec30.from))} al ${esc(fecha(rec30.at))}. Formato Estándar.</p>
-  <div class="tools"><select id="msort" aria-label="Ordenar">${opts({ n: 'Más jugados', w: 'Más ganadores', miss: 'Más baratos de completar', val: 'Más baratos' }, msort)}</select></div>
-  <div class="decks">${l.sort(by[msort]).map(({ d, i, s }) => `<div class="deck meta"><button class="mt" data-a="metaopen" data-id="${esc(d.id)}">${pic(d.c)}<span><strong>${i + 1}. ${esc(d.name)}</strong><span class="num">${pct1(d.n / rec30.n * 100)} lo juega · gana ${pct1(d.w)}</span><span class="num">${money(s.val)}</span><span class="num">${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : 'Lo tienes completo'}</span></span></button>${saved(d.id) ? `<button data-a="deck" data-id="${esc(saved(d.id).id)}">Ver en mis mazos</button>` : `<button class="pri" data-a="metaadd" data-id="${esc(d.id)}">Agregar a mis mazos</button>`}</div>`).join('')}</div>`;
+  const live = msrc === 'live' && rec30.live, R = live || rec30, l = R.decks.map((d, i) => ({ d, i, s: deckStat({ lines: metaLines(d) }) })), by = { n: (a, b) => a.i - b.i, w: (a, b) => live ? a.d.src[1] / a.d.src[2] - b.d.src[1] / b.d.src[2] : b.d.w - a.d.w, miss: (a, b) => a.s.cost - b.s.cost, val: (a, b) => a.s.val - b.s.val };
+  return `${rec30.live ? `<div class="seg subs two2">${[['live', 'Presenciales'], ['net', 'En línea']].map(([k, t]) => `<button data-a="msrc" data-v="${k}" class="${msrc === k ? 'on' : ''}" aria-pressed="${msrc === k}">${t}</button>`).join('')}</div>` : ''}${live ? `<p class="dim">Los ${R.decks.length} con más puntos en regionales, internacionales y eventos especiales, según <a href="https://limitlesstcg.com/decks" target="_blank" rel="noopener">Limitless</a>. Las listas son de torneos desde el ${esc(fecha(R.from))}. Formato Estándar.</p>` : `<p class="dim">Los 30 más jugados en ${rec30.t} torneos en línea de <a href="https://play.limitlesstcg.com/decks?format=STANDARD" target="_blank" rel="noopener">Limitless</a>, del ${esc(fecha(rec30.from))} al ${esc(fecha(rec30.at))}. Formato Estándar.</p>`}
+  <div class="tools"><select id="msort" aria-label="Ordenar">${opts({ n: live ? 'Más puntos' : 'Más jugados', w: live ? 'Mejor puesto' : 'Más ganadores', miss: 'Más baratos de completar', val: 'Más baratos' }, msort)}</select></div>
+  <div class="decks">${l.sort(by[msort]).map(({ d, i, s }) => `<div class="deck meta"><button class="mt" data-a="metaopen" data-id="${esc(d.id)}">${pic(d.c)}<span><strong>${i + 1}. ${esc(d.name)}</strong><span class="num">${live ? `${pct1(d.s)} de los puntos</span><span class="num">${d.src[1]}.º de ${d.src[2].toLocaleString('es-CL')} · ${esc(d.src[4])}` : `${pct1(d.n / rec30.n * 100)} lo juega · gana ${pct1(d.w)}`}</span><span class="num">${money(s.val)}</span><span class="num">${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : 'Lo tienes completo'}</span></span></button>${saved(d.id) ? `<button data-a="deck" data-id="${esc(saved(d.id).id)}">Ver en mis mazos</button>` : `<button class="pri" data-a="metaadd" data-id="${esc(d.id)}">Agregar a mis mazos</button>`}</div>`).join('')}</div>`;
 }
-const metaRec = d => ({ id: uid(), type: 'deck', name: d.name, lines: metaLines(d), from: d.id });
+const metaName = d => all('deck').some(r => r.name === d.name) ? `${d.name} (${d.id.startsWith('live-') ? 'presencial' : 'en línea'})` : d.name; // el mismo mazo puede venir de los dos lados
+const metaRec = d => ({ id: uid(), type: 'deck', name: metaName(d), lines: metaLines(d), from: d.id });
 const META = {
   dsub: e => { dsub = e.v; render(); scrollTo(0, 0); },
-  metaadd: e => { const d = rec30.decks.find(x => x.id === e.id); if (!saved(d.id)) put(metaRec(d), `${d.name} está en tus mazos`); },
-  metaopen: e => { if (saved(e.id)) return openDeck(saved(e.id).id); const d = rec30.decks.find(x => x.id === e.id); cur = { k: 'deck', isNew: true, meta: d, r: metaRec(d), q: { in: '' } }; drawDeck(); },
+  msrc: e => { msrc = e.v; ls.set('msrc', msrc); render(); },
+  metaadd: e => { const d = metaBy(e.id), r = metaRec(d); if (!saved(d.id)) put(r, `${r.name} está en tus mazos`); },
+  metaopen: e => { if (saved(e.id)) return openDeck(saved(e.id).id); const d = metaBy(e.id); cur = { k: 'deck', isNew: true, meta: d, r: metaRec(d), q: { in: '' } }; drawDeck(); },
 };
 
 /* ---------- hojas ---------- */
@@ -782,7 +785,7 @@ function addDeck(list, c) { const l = list.find(x => x.c === c); if (l) l.q++; e
 function openDeck(id) { cur = { k: 'deck', r: structuredClone(recs.get(id)) || { id: uid(), type: 'deck', name: '', lines: [] }, isNew: !recs.has(id), q: { in: '' } }; drawDeck(); }
 function drawDeck() {
   const { r, meta: md } = cur, s = deckStat(r);
-  sheet(`${head(md ? md.name : cur.isNew ? 'Nuevo mazo' : r.name)}${md ? `<p class="dim">Lista que quedó en el lugar ${md.src[1]} de ${md.src[2]} el ${esc(fecha(md.src[3]))}. <a href="https://play.limitlesstcg.com/tournament/${encodeURIComponent(md.src[0])}/standings" target="_blank" rel="noopener">Ver torneo</a></p><button class="pri" data-a="savedeck">Agregar a mis mazos</button>` : ''}<label>Nombre<input id="dname" value="${esc(r.name)}" placeholder="Ej.: Charizard ex" autocomplete="off"></label>
+  sheet(`${head(md ? md.name : cur.isNew ? 'Nuevo mazo' : r.name)}${md ? `<p class="dim">Lista que quedó en el lugar ${md.src[1]} de ${md.src[2]} ${md.src[4] ? `en ${esc(md.src[4])}, ` : ''}el ${esc(fecha(md.src[3]))}. <a href="${md.src[4] ? `https://limitlesstcg.com/tournaments/${encodeURIComponent(md.src[0])}` : `https://play.limitlesstcg.com/tournament/${encodeURIComponent(md.src[0])}/standings`}" target="_blank" rel="noopener">Ver torneo</a></p><button class="pri" data-a="savedeck">Agregar a mis mazos</button>` : ''}<label>Nombre<input id="dname" value="${esc(r.name)}" placeholder="Ej.: Charizard ex" autocomplete="off"></label>
   <details${cur.isNew && !md ? ' open' : ''}><summary>Pegar lista de Pokémon TCG Live</summary><textarea id="dlist" rows="6" aria-label="Lista" placeholder="4 Charmander OBF 26&#10;3 Charizard ex OBF 125"></textarea><button data-a="dimport">Usar esta lista</button></details>
   ${r.lines.length ? `<p><b>${s.n}/60 cartas</b> · ${money(s.val)}${s.miss ? ` · te faltan ${s.miss} (${money(s.cost)})` : ''}<br><span class="dim">Cuenta como tuya cualquier edición con el mismo nombre.</span></p>` : ''}
   <div class="side"><input data-pick="in" value="${esc(cur.q.in)}" placeholder="Agregar carta" aria-label="Agregar carta" autocomplete="off"><div id="pick-in">${picks('in')}</div>
@@ -843,7 +846,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=14');
+    scan.w = new Worker('escaner.js?v=15');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
