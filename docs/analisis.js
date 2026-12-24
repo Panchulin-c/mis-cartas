@@ -76,7 +76,7 @@ let logs = null; const getLogs = () => logs ||= kvGet('logs').then(l => l || {},
 async function keepLog(id, t) { const l = await getLogs(); l[id] = t; const k = Object.keys(l); while (k.length > 40) delete l[k.shift()]; kvSet('logs', l); } // solo en este equipo, últimas 40
 async function reviewSheet(id) {
   const x = recs.get(id); if (!x?.an) return; const me = cur = { k: 'rev', id }, l = await getLogs(); if (cur !== me) return;
-  sheet(`${head(x.res === 'W' ? 'Cómo la ganaste' : x.res === 'L' ? 'Qué pasó en esta partida' : 'Repaso de la partida')}<p class="dim">${esc([deckOf(x), x.opp && 'contra ' + x.opp, fecha(x.date)].filter(Boolean).join(' · '))}</p>${reviewHtml(x)}
+  sheet(`${head(x.res === 'W' ? 'Cómo la ganaste' : x.res === 'L' ? 'Qué pasó en esta partida' : 'Repaso de la partida')}<p class="dim">${esc([deckOf(x), x.opp && 'contra ' + x.opp, fecha(x.date)].filter(Boolean).join(' · '))}</p>${versus(artOf1(x), artText(x.opp), deckOf(x), x.opp || '')}${reviewHtml(x)}
   ${l[id] ? `<div class="side"><h3><span>¿Quieres saber qué otra jugada tenías?</span></h3><p>Copia la partida con las preguntas listas y pégala en Claude.</p><button class="pri big1" data-a="ancopy" data-id="${esc(id)}">Copiar para analizar</button><p id="anout"></p></div>` : '<p class="dim">El análisis a fondo se puede copiar solo en el equipo donde pegaste la partida.</p>'}`);
 }
 function askText(x, log) {

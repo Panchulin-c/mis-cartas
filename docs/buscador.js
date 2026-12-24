@@ -73,7 +73,7 @@ const exactQ = q => /^[a-z]*\d+[a-z]?\/[a-z-]*\d+$/i.test(q.trim()) || /^[a-z]{2
 function deckHits(q) { // mazos míos y recomendados por nombre o por una carta que llevan
   const w = norm(q).replace(/\b(mazos?|decks?|con|de)\b/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return [];
   const has = (name, lines) => { const n = norm(name); return w.every(x => n.includes(x)) ? 2 : w.join('').length > 2 && lines.some(l => { const c = byId.get(l.c), t = c ? c.nm : norm(l.n || ''); return w.every(x => t.includes(x)); }) ? 1 : 0; };
-  return [...all('deck').map(d => ({ id: d.id, name: d.name, mine: true, k: has(d.name, d.lines || []), c: d.lines?.find(l => l.c)?.c, lines: d.lines || [] })), ...metaAll().filter(d => !saved(d.id)).map(d => ({ id: d.id, name: d.name, k: has(d.name, metaLines(d)), c: d.c, lines: metaLines(d) }))].filter(x => x.k).sort((a, b) => b.k - a.k || !!b.mine - !!a.mine);
+  return [...all('deck').map(d => ({ id: d.id, name: d.name, mine: true, k: has(d.name, d.lines || []), c: artDeck(d)[0] || d.lines?.find(l => l.c)?.c, lines: d.lines || [] })), ...metaAll().filter(d => !saved(d.id)).map(d => ({ id: d.id, name: d.name, k: has(d.name, metaLines(d)), c: d.c, lines: metaLines(d) }))].filter(x => x.k).sort((a, b) => b.k - a.k || !!b.mine - !!a.mine);
 }
 const doHits = q => { const w = norm(q).trim().split(/\s+/).filter(Boolean); return w.length ? DO.filter(([t, k]) => w.every(x => (norm(t) + ' ' + k).split(' ').some(y => y.startsWith(x)))) : []; };
 function sugHtml() {

@@ -17,7 +17,7 @@ function artOf(s) { // la carta más especial con foto, para la placa de las exp
 }
 const plate = s => { const a = artOf(s), n = s.ab || s.id.replace('ja:', '').slice(0, 6).toUpperCase(); return `<span class="plt"${a ? tint(a.c.id) : ''}>${a ? `<img class="pa" loading="lazy" src="${esc(imgUrl(byId.get(a.id), 0))}" alt="">` : ''}<b>${esc(n)}</b></span>`; };
 const logo = s => { const v = s.ja ? '' : logos[s.id], u = !v ? '' : v.endsWith('.webp') ? `logos/${v}` : `https://assets.tcgdex.net/${v.includes('/') ? 'en/' + v : `${v}/${s.p}`}/logo.webp`; return u ? `<img class="lg${/^(promo|kit)/.test(v) ? ' dk' : ''}" loading="lazy" data-s="${esc(s.id)}" src="${esc(u)}" alt="">` : plate(s); };
-addEventListener('error', e => { const i = e.target; if (i?.tagName !== 'IMG') return; if (i.classList.contains('pa')) return i.remove(); if (i.classList.contains('lg')) { const s = sets.find(s => s.id === i.dataset.s); return s ? i.outerHTML = plate(s) : i.remove(); } if (i.srcset) { i.removeAttribute('srcset'); e.stopPropagation(); return; } if (i.closest('.pic')) { const p = document.createElement('div'); p.className = 'ph'; p.textContent = i.alt; i.replaceWith(p); } }, true);
+addEventListener('error', e => { const i = e.target; if (i?.tagName !== 'IMG') return; if ((i.classList.contains('pa') || i.classList.contains('dai'))) return i.remove(); if (i.classList.contains('lg')) { const s = sets.find(s => s.id === i.dataset.s); return s ? i.outerHTML = plate(s) : i.remove(); } if (i.srcset) { i.removeAttribute('srcset'); e.stopPropagation(); return; } if (i.closest('.pic')) { const p = document.createElement('div'); p.className = 'ph'; p.textContent = i.alt; i.replaceWith(p); } }, true);
 
 const shelf = (l, foot) => `<div class="shelf">${l.map(x => `<button class="card${special(x.c)}"${tint(x.c)} data-a="card" data-c="${esc(x.c)}"${x.s ? ` data-st="${esc(x.s)}"` : ''}>${pic(x.c, 2, x.g, x.v)}<strong>${esc(nameOf(x.c))}</strong>${foot(x)}</button>`).join('')}</div>`;
 let tops = new Map();
@@ -52,6 +52,7 @@ function homeHtml() {
   <div class="quick">${quick.map(([i, t, a, p]) => `<button ${a} class="${p ? 'pri' : ''}">${ic(i)}<span>${t}</span></button>`).join('')}</div>
   ${newsHtml()}
   ${goalsHtml()}
+  ${hotDecks()}
   ${last.length ? `<h2>Últimas que agregaste</h2>${shelf(last, x => `<b class="num">${money(price(x.c, x.v, x.g))}</b>`)}` : ''}
   ${top.length ? `<h2>Cómo va el valor</h2>${chart(total)}${movers(items)}` : ''}${homeMap()}`;
 }
