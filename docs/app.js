@@ -329,7 +329,7 @@ function price(c, v = '', g = '') {
   return market(c, v, first) ?? market(c, v, first === 'usd' ? 'eur' : 'usd');
 }
 const lp = l => price(l.c, l.v, l.g);
-const money = (x, cur = conf().cur) => x == null ? '—' : new Intl.NumberFormat('es-CL', { style: 'currency', currency: cur, maximumFractionDigits: cur === 'CLP' ? 0 : 2 }).format(x || 0);
+const money = (x, cur = conf().cur) => x == null ? '—' : new Intl.NumberFormat('es-CL', { style: 'currency', currency: cur, maximumFractionDigits: cur === 'CLP' ? 0 : 2 }).format(x || 0).replace(/^(\D*)-/, '−$1');
 const value = lines => (lines || []).reduce((s, l) => s + (lp(l) || 0) * l.q, 0);
 const signed = r => convert(r.cash || 0, r.cur || 'CLP') || 0;
 
@@ -415,7 +415,7 @@ function months(l) { // vendido en los últimos 6 meses
   const m = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return { k: d.toLocaleDateString('sv').slice(0, 7), t: d.toLocaleDateString('es-CL', { month: 'short' }), v: 0 }; });
   for (const r of l) if (r.kind === 'sale') { const x = m.find(x => r.date.startsWith(x.k)); if (x) x.v += signed(r); }
   if (m.filter(x => x.v > 0).length < 2) return ''; const top = Math.max(...m.map(x => x.v)), short = x => conf().cur === 'CLP' && x >= 1e4 ? '$' + Math.round(x / 1000) + ' mil' : money(x);
-  return `<h2>Vendido por mes</h2><div class="bars">${m.map(x => `<div title="${esc(x.t)}: ${money(x.v)}"><span class="num">${x.v > 0 ? short(x.v) : ''}</span><i style="height:${x.v > 0 ? Math.max(3, x.v / top * 100) : 0}%"></i><span class="dim">${esc(x.t)}</span></div>`).join('')}</div>`;
+  return `<h2>Vendido por mes</h2><div class="bars">${m.map(x => `<div title="${esc(x.t)}: ${money(x.v)}"><i style="height:${x.v > 0 ? Math.max(3, x.v / top * 100) : 0}%"><b class="num">${x.v > 0 ? short(x.v) : ''}</b></i><span class="dim">${esc(x.t)}</span></div>`).join('')}</div>`;
 }
 function albums() { // avance por expansión
   const st = stock(), tot = new Map(), got = new Map(); for (const c of cards) { tot.set(c.set, (tot.get(c.set) || 0) + 1); if (st.get(c.id)?.total > 0) got.set(c.set, (got.get(c.set) || 0) + 1); }
@@ -499,7 +499,7 @@ function store2book(b, l, msg) { // l: [bolsillo, carta, pila]; descuenta de las
 function drawBook() { // crear o editar carpeta
   const r = cur.r, S = sets.slice().reverse().filter(s => s.ja === (M.g === 'ja') || s.id === r.set);
   sheet(`${head(cur.isNew ? 'Nueva carpeta' : 'Editar carpeta')}<label>Nombre<input id="bname" value="${esc(r.name)}" placeholder="Ej.: Mis favoritas" autocomplete="off"></label>
-  <div class="two"><label>Bolsillos por página<select id="bsize">${opts({ '2x2': '2x2 (4)', '3x3': '3x3 (9), la estándar', '4x3': '4x3 (12)' }, `${r.cols}x${r.rows}`)}</select></label><label>Páginas<input id="bpages" type="number" inputmode="numeric" min="1" max="200" value="${r.pages}"></label></div>
+  <div class="two"><label>Bolsillos por página<select id="bsize">${opts({ '2x2': '2x2', '3x3': '3x3, la estándar', '4x3': '4x3' }, `${r.cols}x${r.rows}`)}</select></label><label>Páginas<input id="bpages" type="number" inputmode="numeric" min="1" max="200" value="${r.pages}"></label></div>
   <p class="dim num" id="bcap">Caben ${capOf(r)} cartas. La carpeta típica de 3x3 trae 20 hojas: 40 páginas contando ambos lados.</p>
   <label>Para qué es<select id="bset"><option value="">Libre: guardo lo que quiera</option>${S.map(s => `<option value="${esc(s.id)}"${s.id === r.set ? ' selected' : ''}>Completar ${esc(s.es)}</option>`).join('')}</select></label>
   <div class="sw" role="group" aria-label="Color">${Object.entries(COLORS).map(([k, c]) => `<button data-a="bcolor" data-v="${k}" style="background:${c}" class="${k === r.color ? 'on' : ''}" aria-label="${k}" aria-pressed="${k === r.color}"></button>`).join('')}</div>
@@ -596,11 +596,11 @@ const VIEWS = {
     if (sub === 'sets') return sw + albums();
     const miss = items.filter(i => i.p == null).length, owned = [...new Set(items.map(i => byId.get(i.c)?.s).filter(x => x != null))].sort((a, b) => b - a), hit = wish.filter(wished).length;
     const list = shown(items), perLang = Object.entries(LANG).map(([k, t]) => [t, items.filter(i => i.g === k)]).filter(x => x[1].length), last = Math.max(0, ...items.map(i => prices.cards[i.c]?.at || 0));
-    return `${sw}<div class="sum"><h1 class="num">${money(total)}</h1><p>${n} cartas, ${items.length} distintas<br><span class="dim">${last ? 'Precios del ' + new Date(last).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Buscando precios'}${miss ? ` · ${miss} sin precio` : ''}</span></p></div>${chart(total)}${perLang.length > 1 ? `<p class="num">${perLang.map(([t, l]) => `${t} <b>${money(worth(l))}</b>`).join(' · ')}</p>` : ''}
+    return `${sw}<div class="sum"><h1 class="num">${money(total)}</h1><p>${n} cartas, ${items.length} distintas<br><span class="dim">${last ? 'Precios del ' + new Date(last).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Buscando precios'}${miss ? ` · ${miss} sin precio` : ''}</span></p></div>${chart(total)}${perLang.length > 1 ? `<p class="num" style="margin-bottom:16px">${perLang.map(([t, l]) => `${t} <b>${money(worth(l))}</b>`).join(' · ')}</p>` : ''}
     ${hit ? `<div class="note"><span>${hit === 1 ? 'Una carta que buscas ya está' : hit + ' cartas que buscas ya están'} a tu precio.</span><button data-a="sub" data-v="wish">Ver</button></div>` : ''}${movers(items)}
     <div class="tools"><select id="sort" aria-label="Ordenar">${opts({ value: 'Más caras', name: 'Nombre', set: 'Expansión', qty: 'Cantidad', dup: 'Solo repetidas' }, sort)}</select>
-    <select id="setf" aria-label="Expansión"><option value="">Todas las expansiones</option>${owned.map(s => `<option value="${esc(sets[s].id)}"${sets[s].id === setF ? ' selected' : ''}>${esc(sets[s].es)}</option>`).join('')}</select>
-    <select id="langf" aria-label="Idioma">${opts({ '': 'Todos los idiomas', ...LANG, x: 'Sin idioma' }, langF)}</select>
+    <select id="setf" aria-label="Expansión"><option value="">Expansión: todas</option>${owned.map(s => `<option value="${esc(sets[s].id)}"${sets[s].id === setF ? ' selected' : ''}>${esc(sets[s].es)}</option>`).join('')}</select>
+    <select id="langf" aria-label="Idioma">${opts({ '': 'Idioma: todos', ...LANG, x: 'Sin idioma' }, langF)}</select>
     <button data-a="refresh">${prices.busy ? 'Actualizando' : 'Actualizar precios'}</button><button data-a="share">Compartir lista</button><button data-a="paste">Pegar lista</button></div>
     ${list.length ? '' : '<p class="dim">Ninguna carta con esos filtros.</p>'}<div class="grid">${list.slice(0, limit).map(i => `<button class="card" data-a="card" data-c="${esc(i.c)}" data-st="${esc(i.s)}">${pic(i.c, 0, i.g, i.s.split('|')[0])}<span class="q num">${i.q}</span><strong>${esc(nameOf(i.c))}</strong><b class="num">${money(i.p)}</b><span class="dim">${esc(stName(i.c, i.s))}</span></button>`).join('')}</div>
     ${list.length > limit ? `<div class="tools"><button data-a="more">Mostrar más</button></div>` : ''}`;
@@ -612,7 +612,7 @@ const VIEWS = {
     return `${langSeg()}
     <div class="tools"><button data-a="filters" class="${f.open ? 'act' : ''}">Filtros${n ? ` (${n})` : ''}</button><select id="fset" aria-label="Expansión"><option value="">Todas las expansiones</option>${S.map(({ s }) => `<option value="${esc(s.id)}"${s.id === f.set ? ' selected' : ''}>${esc(s.es)}${s.ab ? ` (${esc(s.ab)})` : ''}</option>`).join('')}</select></div>
     <div class="seg" role="group" aria-label="Mostrar">${[['', 'Todas'], ['own', 'Las que tengo'], ['miss', 'Me faltan']].map(([k, t]) => `<button data-a="fown" data-v="${k}" class="${(f.own ? 'own' : f.miss ? 'miss' : '') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-    ${f.open ? `<div class="log flt"><label>Tipo<select id="ftype">${opts({ '': 'Todos', ...uni(types, TYPE) }, f.type)}</select></label><label>Rareza<select id="frar">${opts({ '': 'Todas', ...uni(rars, RAR) }, f.rar)}</select></label><label>Existe en<select id="fver">${opts({ '': 'Cualquier versión', n: 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición', l: 'De liga', p: 'Prerelease', s: 'Staff' }, f.ver)}</select></label><label>Orden<select id="fsort">${opts({ '': 'Más relevantes', num: 'Número', new: 'Más nuevas', old: 'Más antiguas' }, f.sort)}</select></label><button data-a="fclear">Limpiar</button></div>` : ''}
+    ${f.open ? `<div class="log flt"><label>Tipo<select id="ftype">${opts({ '': 'Todos', ...uni(types, TYPE) }, f.type)}</select></label><label>Rareza<select id="frar">${opts({ '': 'Todas', ...uni(rars, RAR) }, f.rar)}</select></label><label>Existe en<select id="fver">${opts({ '': 'Todas', n: 'Normal', h: 'Holo', r: 'Reverse', f: '1ª edición', l: 'De liga', p: 'Prerelease', s: 'Staff' }, f.ver)}</select></label><label>Orden<select id="fsort">${opts({ '': 'Más relevantes', num: 'Número', new: 'Más nuevas', old: 'Más antiguas' }, f.sort)}</select></label><button data-a="fclear">Limpiar</button></div>` : ''}
     <div class="mode"><span>Al tocar + agrego</span><select id="mv" aria-label="Versión al agregar">${opts({ '': 'Versión principal', h: 'Holo', r: 'Reverse', f: '1ª edición' }, M.v)}</select><select id="mk" aria-label="Estado al agregar">${opts(COND, M.k)}</select></div>
     <div id="res">${resHtml()}</div>`;
   },
@@ -624,7 +624,7 @@ const VIEWS = {
     return `<div class="sum"><h1 class="num">${money(sum(r => r.kind === 'sale' && r.date.startsWith(mon)))}</h1><p>vendido este mes<br><span class="dim num">Ventas ${money(sum(r => r.kind === 'sale'))} · Compras ${money(-sum(r => r.kind === 'buy'))} en total</span></p></div>${head}
     ${months(l)}<h2>Historial</h2>${l.slice(0, limit).map(r => {
       const d = (ls, s) => (ls || []).map(x => `${s}${x.q} ${nameOf(x.c)}`).join(', ');
-      return `<div class="row"><span class="tag">${KIND[r.kind]}</span><button class="t" data-a="movedit" data-id="${esc(r.id)}">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}<small>${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
+      return `<div class="row mv1"><span class="tag">${KIND[r.kind]}</span><button class="t" data-a="movedit" data-id="${esc(r.id)}"><span class="cl2">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}</span><small>${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
     }).join('')}${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
   },
   decks() {
@@ -687,7 +687,7 @@ const fake = r => ['W', 'L', 'T'].flatMap(k => Array(Math.min(99, r[{ W: 'w', L:
 function tourTally(r) { const l = roundsOf(r.id); return tally(l.length ? l : fake(r)); }
 const done = r => !r.plan || !!(r.pos || r.w || r.l || r.t_) || roundsOf(r.id).length > 0; // lo agendado cuenta como jugado recién cuando tiene algún resultado
 const tours = () => all('tour').filter(done).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-const posTxt = r => r.pos ? `${r.pos}.º${r.n ? ` de ${r.n}` : ''}` : r.n ? `${r.n} jugadores` : '', net = r => convert((r.prize || 0) - (r.fee || 0), r.cur || 'CLP') || 0;
+const posTxt = r => r.pos ? `${r.pos}.º${r.n ? ` de ${r.n.toLocaleString('es-CL')}` : ''}` : r.n ? `${r.n.toLocaleString('es-CL')} jugadores` : '', net = r => convert((r.prize || 0) - (r.fee || 0), r.cur || 'CLP') || 0;
 function tourList() {
   const l = tours(); return `<div class="tools"><button class="pri" data-a="touredit" data-id="">Anotar torneo</button></div>${pending()}${l.length ? `<div class="decks">${l.slice(0, limit).map(r => { const t = tourTally(r); return `<button class="deck" data-a="tour" data-id="${esc(r.id)}"><strong>${esc(r.name)}</strong><span>${esc([fecha(r.date), r.place].filter(Boolean).join(' · '))}</span><span>${esc(deckOf(r))}</span><span class="num">${[posTxt(r) && `<b>${posTxt(r)}</b>`, t.n ? wlt(t) : 'Sin rondas'].filter(Boolean).join(' · ')}</span>${t.n ? meter(t) : ''}</button>`; }).join('')}</div>${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}` : empty('Anota cada torneo con su fecha, lugar y mazo. Puedes marcar las rondas mientras juegas, o poner solo el resultado de uno que ya pasó.')}`;
 }
@@ -696,7 +696,7 @@ function tourPage() {
   return `<div class="bkh"><button data-a="tourback" aria-label="Volver a mis torneos">‹</button><div><h1>${esc(r.name)}</h1><p class="dim num">${t.n ? `${wlt(t)} · ${t.pct}% ganadas` : left > 0 ? inDays(r.date) : 'Marca tu primera ronda'}</p></div><button data-a="touredit" data-id="${esc(r.id)}">Editar</button></div>
   ${open && left >= 0 && ev && ev.d !== r.date ? `<div class="note"><span>La fecha oficial ahora es ${esc(fecha(ev.d))}.</span><button data-a="evdate" data-id="${esc(r.id)}">Cambiar</button></div>` : ''}
   <div class="cols"><section>${left > 0 ? `<div class="log"><h2 style="margin:0">${inDays(r.date)}</h2><p>Ese día, entra aquí para marcar tus rondas.</p><button class="pri" data-a="ics" data-id="${esc(r.id)}">Poner en el calendario del teléfono</button>${r.deck || r.dname ? '' : `<button data-a="touredit" data-id="${esc(r.id)}">Elegir mazo</button>`}<button data-a="notour" data-id="${esc(r.id)}">Ya no voy</button></div>` : `<div class="log"><h2 style="margin:0">Ronda ${l.length + 1}</h2>${logPanel(all('game'))}<button data-a="bye">Bye (pasé sin jugar)</button>${open ? `<button data-a="notour" data-id="${esc(r.id)}">Al final no fui</button>` : ''}</div>`}${!r.pos && left <= 0 ? `<div class="note" style="margin-top:16px"><span>¿Terminó? Anota en qué puesto quedaste.</span><button data-a="touredit" data-id="${esc(r.id)}">Anotar puesto</button></div>` : ''}</section>
-  <section><h2>Rondas</h2>${l.map((x, i) => gameRow(x, [`Ronda ${i + 1}`, x.first === true ? 'partí primero' : x.first === false ? 'partí segundo' : '', x.note])).join('') || `<p class="dim">${t.n ? 'Anotaste solo el resultado total. Si marcas rondas, se usarán esas.' : 'Nada por ahora.'}</p>`}<dl>${info.map(([v, k]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${/^https:/.test(r.url || '') ? `<p style="margin-top:12px"><a href="${esc(r.url)}" target="_blank" rel="noopener">Página oficial del torneo</a></p>` : ''}</section></div>`;
+  <section><h2>${left > 0 ? 'Datos' : 'Rondas'}</h2>${left > 0 ? '' : l.map((x, i) => gameRow(x, [`Ronda ${i + 1}`, x.first === true ? 'partí primero' : x.first === false ? 'partí segundo' : '', x.note])).join('') || `<p class="dim">${t.n ? 'Anotaste solo el resultado total. Si marcas rondas, se usarán esas.' : 'Nada por ahora.'}</p>`}<dl>${info.map(([v, k]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${/^https:/.test(r.url || '') ? `<p style="margin-top:12px"><a href="${esc(r.url)}" target="_blank" rel="noopener">Página oficial del torneo</a></p>` : ''}</section></div>`;
 }
 function drawTour() {
   const r = cur.r, D = all('deck').sort((a, b) => a.name.localeCompare(b.name)), has = roundsOf(r.id).length, num = (id, v, t, x = '') => `<label>${t}<input id="${id}" type="number" inputmode="numeric" min="0" value="${v || ''}" ${x}></label>`, tbd = !r.deck && !r.dname, other = !r.deck && !!r.dname, soonF = r.date > today();
@@ -781,7 +781,7 @@ function statsHtml() {
   ${!L.length && !T.length ? empty('No hay partidas con estos filtros.') : `${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>ganadas en ${t.n} ${t.n === 1 ? 'partida' : 'partidas'}<br><span class="dim num">${t.w} ganadas, ${t.l} perdidas, ${t.t} empates${L.some(x => !x.id) ? '' : streak(L)}</span></p></div>` : ''}
   ${T.length ? `<div class="stats">${tile(T.length, T.length === 1 ? 'torneo jugado' : 'torneos jugados')}${top ? tile(posTxt(top), `mejor puesto, ${esc(top.name)}`) : ''}${top ? tile(T.filter(r => r.pos && r.pos <= 8).length, 'veces en top 8') : ''}${pts ? tile(pts, 'puntos ganados') : ''}${cash != null ? tile(money(Math.abs(cash)), cash < 0 ? 'gastado, descontando premios' : 'ganado, descontando inscripciones') : ''}</div>` : ''}
   ${hi && hi !== lo ? `<div class="stats">${tile(esc(hi.k), `tu mejor cruce, ${hi.r.pct}% en ${hi.r.n}`)}${tile(esc(lo.k), `el que más te cuesta, ${lo.r.pct}% en ${lo.r.n}`)}</div>` : ''}
-  ${ms.filter(m => m.r.n).length > 1 ? `<h2>Porcentaje ganado por mes</h2><div class="bars" role="img" aria-label="${esc(ms.filter(m => m.r.n).map(m => `${m.t} ${m.r.pct}% de ${m.r.n}`).join(', '))}">${ms.map(m => `<div title="${esc(m.t)}: ${m.r.n ? `${m.r.pct}%, ${wlt(m.r)}` : 'sin partidas'}"><span class="num">${m.r.n ? m.r.pct + '%' : ''}</span><i style="height:${m.r.n ? Math.max(3, m.r.pct) : 0}%"></i><span class="dim">${esc(m.t)}<br>${m.r.n || '–'}</span></div>`).join('')}</div><p class="dim">Abajo, cuántas partidas jugaste cada mes.</p>` : ''}
+  ${ms.filter(m => m.r.n).length > 1 ? `<h2>Porcentaje ganado por mes</h2><div class="bars" role="img" aria-label="${esc(ms.filter(m => m.r.n).map(m => `${m.t} ${m.r.pct}% de ${m.r.n}`).join(', '))}">${ms.map(m => `<div title="${esc(m.t)}: ${m.r.n ? `${m.r.pct}%, ${wlt(m.r)}` : 'sin partidas'}"><i style="height:${m.r.n ? Math.max(3, m.r.pct) : 0}%"><b class="num">${m.r.n ? m.r.pct + '%' : ''}</b></i><span class="dim">${esc(m.t)}<br>${m.r.n || '–'}</span></div>`).join('')}</div><p class="dim">Abajo, cuántas partidas jugaste cada mes.</p>` : ''}
   <div class="cols"><section><h2>Por mazo</h2>${decks.map(d => { const l = T.filter(r => deckOf(r) === d.k); return row(d.k, d.r, l.length ? [cnt(l.length), best(l)].filter(Boolean).join(' · ') : ''); }).join('')}${extra.map(k => { const l = T.filter(r => deckOf(r) === k); return row(k, tally([]), [cnt(l.length), best(l)].filter(Boolean).join(' · ')); }).join('')}
   ${t1.n + t2.n ? `<h2>Según quién parte</h2>${t1.n ? row('Partiendo primero', t1) : ''}${t2.n ? row('Partiendo segundo', t2) : ''}` : ''}</section>
   <section>${vs.length ? `<h2>Contra cada mazo</h2>${vs.slice(0, 20).map(v => row(v.k, v.r)).join('')}` : ''}</section></div>
@@ -940,7 +940,7 @@ async function openSettings() {
   cur = { k: 'set' }; const c = conf(), pend = [...recs.values()].filter(r => r.dirty).length;
   sheet(`${head('Ajustes')}<div id="pair"></div>
   <div class="two"><label>Moneda<select id="cur">${['CLP', 'USD', 'EUR'].map(x => `<option${x === c.cur ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-  <label>Precio de referencia<select id="src">${opts({ auto: 'TCGMatch primero (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
+  <label class="full">Precio de referencia<select id="src">${opts({ auto: 'TCGMatch (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
   <p class="dim">TCGMatch son precios de Chile, por idioma, y se revisan una vez al día. Si no hay, se usa TCGplayer para inglés y Cardmarket para español, portugués y japonés, convertidos a tu moneda.</p>
   <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="json">Descargar respaldo</button></div>
   <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
@@ -964,7 +964,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=17');
+    scan.w = new Worker('escaner.js?v=18');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }

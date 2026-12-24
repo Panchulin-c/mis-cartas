@@ -177,3 +177,16 @@ label.ck{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink
 .mks{display:flex;gap:4px;height:10px}.leg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:10px;min-height:44px}
 .ofh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}.ofh h2{margin:0}.ofh select{width:auto}
 #tres{display:grid;gap:12px}
+/* alineación */
+select{padding-inline:10px 4px;text-overflow:ellipsis}.two>.full{flex-basis:100%}
+.seg.subs:not(.three,.two2) button{flex:auto}
+@media(max-width:799px){.tools select{max-width:none}.stats>:last-child:nth-child(odd){grid-column:1/-1}}
+@media(max-width:379px){.seg button{font-size:14px}}
+.note button:not(.pri),.log>button:not(.pri){background:var(--bg)}
+.seg+.flt{margin-top:10px}
+.deck,.sets button{align-content:start}.mt{align-items:start}
+.ls{display:flex;flex-wrap:wrap}.ls select{flex:1 1 100px}.ls select:last-child{flex-basis:160px}
+.mv1 .tag{width:88px;text-align:center;padding-inline:4px}.mv1 .cl2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+nav button{align-items:center;align-content:center}
+.bars>div{grid-template-rows:1fr auto;padding-top:20px}.bars i{position:relative;font-style:normal}.bars b{position:absolute;inset:auto -20px 100%;font-size:13px;font-weight:400;padding-bottom:2px}
+.row>.t+span.num:not(.tag){min-width:58px;text-align:end}.row>.t+span.num+b{min-width:44px;text-align:end}
