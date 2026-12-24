@@ -13,6 +13,7 @@ jobs:
       - run: node liga.mjs || true
       - run: node meta.mjs || true
       - run: node calendario.mjs || true
+      - run: node ligas.mjs || true
       - run: pip install -q pillow numpy && python huellas.py
       - run: python logos.py || true
       - run: node precios.mjs || true

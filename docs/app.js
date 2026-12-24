@@ -218,17 +218,18 @@ function useCatalog(c) {
   });
   c.cards.forEach((x, i) => { if (x[11] >= 0) { const w = cards[x[11]]; cards[i].tw = w.id; if (!jaOf.has(w.id)) jaOf.set(w.id, []); jaOf.get(w.id).push(cards[i].id); } });
 }
-async function loadCatalog() {
-  getJson('staff.json').then(x => { if (x) { staffs = x; kvSet('staffs', x); } }).catch(() => {});
-  getJson('meta.json').then(x => { if (x?.decks) { rec30 = x; kvSet('rec30', x); softRender(); } }).catch(() => {});
-  getJson('calendario.json').then(x => { if (x?.ev) { evs = x; kvSet('evs', x); softRender(); } }).catch(() => {});
-  getJson('pre.json').then(x => { if (x) { pre = x; kvSet('pre', x); softRender(); } }).catch(() => {});
-  getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
-  getJson('precios.json').then(x => { if (x?.s) { bulk = x; kvSet('bulk', x); softRender(); } }).catch(() => {});
-  getJson('etapas.json').then(x => { if (x?.b) { useEtapas(x); kvSet('etapas', x); } }).catch(() => {});
-  getJson('logos.json').then(x => { if (x) { logos = x; kvSet('logos', x); softRender(); } }).catch(() => {});
-  getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
-  try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
+const VER = document.querySelector('script[src^="app.js"]')?.src.split('=')[1] || '', FRESH = 6 * 36e5; let softT = 0;
+const softSoon = () => { clearTimeout(softT); softT = setTimeout(softRender, 150); }; // varias llegadas juntas redibujan una sola vez
+async function loadCatalog() { // se revisa al cambiar la versión de la app o cada 6 horas; entre medio basta lo guardado
+  const [v, t] = (ls.get('chk') || '').split('|'); if (v === VER && Date.now() - t < FRESH && cards.length && bulk.s && lig) return;
+  let ok = true; const get = (f, k, use, draw = true) => getJson(f).then(x => { if (x && use(x) !== false) { kvSet(k, x); if (draw) softSoon(); } }).catch(() => { ok = false; });
+  await Promise.all([
+    get('catalog.json?v=2', 'catalog', c => { if (c.v !== 2 || c.at === catAt) return false; useCatalog(c); stockMemo = null; }),
+    get('staff.json', 'staffs', x => { staffs = x; }, false), get('meta.json', 'rec30', x => { if (!x.decks) return false; rec30 = x; }), get('calendario.json', 'evs', x => { if (!x.ev) return false; evs = x; }),
+    get('pre.json', 'pre', x => { pre = x; }), get('liga.json', 'liga', x => { liga = x; }), get('precios.json', 'bulk', x => { if (!x.s) return false; bulk = x; }), get('etapas.json', 'etapas', x => { if (!x.b) return false; useEtapas(x); }, false),
+    get('logos.json', 'logos', x => { logos = x; }), get('imagenes.json', 'extra', x => { extra = x; }), get('ligas.json', 'ligas', x => { if (!x.wk) return false; lig = x; }),
+  ]);
+  if (ok) ls.set('chk', VER + '|' + Date.now());
 }
 function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar, ver
   const toks = norm(q).split(/\s+/).filter(Boolean);
@@ -517,7 +518,9 @@ function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.v === tab);
   $('#main').innerHTML = (!key ? '<div class="note"><span>Por ahora se guarda solo en este equipo.</span><button class="pri" data-a="connect">Conectar</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
   if (tab === 'find') lazyPrices();
+  const m = $('#main'); if (m.inert) { m.inert = false; m.classList.remove('snap'); } if (tab === 'home') { clearTimeout(snapT); snapT = setTimeout(saveSnap, 2500); }
 }
+let snapT = 0; function saveSnap() { if (guest || tab !== 'home') return; const h = $('#main').innerHTML; if (cards.length) ls.set('snap', h.length < 4e5 ? h : ''); } // ver antes.js
 const empty = (t, btn) => `<div class="empty"><p>${t}</p>${btn || ''}</div>`;
 const shown = items => { // las cartas que se ven según los filtros de la pestaña
   const by = { value: (a, b) => (b.p || 0) - (a.p || 0), name: (a, b) => nameOf(a.c).localeCompare(nameOf(b.c)), set: (a, b) => (byId.get(b.c)?.s - byId.get(a.c)?.s) || (parseInt(byId.get(a.c)?.num) - parseInt(byId.get(b.c)?.num)), qty: (a, b) => b.q - a.q };
@@ -730,7 +733,7 @@ const VIEWS = {
   },
   games() {
     const top = `<div class="seg subs three four">${[['log', 'Partidas'], ['tour', 'Torneos'], ['cal', 'Calendario'], ['stats', 'Estadísticas']].map(([k, t]) => `<button data-a="gsub" data-v="${k}" class="${gv.sub === k ? 'on' : ''}" aria-pressed="${gv.sub === k}">${t}</button>`).join('')}</div>`;
-    if (gv.sub === 'tour') return gv.id ? tourPage() : top + tourList(); if (gv.sub === 'cal') return top + calHtml(); if (gv.sub === 'stats') return top + statsHtml();
+    if (gv.sub === 'tour') return gv.id ? tourPage() : top + tourList(); if (gv.sub === 'lig') return lgHtml(); if (gv.sub === 'cal') return top + calHtml(); if (gv.sub === 'stats') return top + statsHtml();
     const decks = all('deck').sort((a, b) => a.name.localeCompare(b.name)), games = all('game').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     if (!decks.length) return top + soon() + empty('Para marcar partidas, crea primero un mazo. Basta con el nombre.', '<div class="two"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button><button data-a="live">Traer de TCG Live</button></div>');
     if (!decks.some(d => d.id === g.deck)) g.deck = decks[0].id;
@@ -789,10 +792,10 @@ function tourList() {
   const l = tours(); return `<div class="tools"><button class="pri" data-a="touredit" data-id="">Anotar torneo</button></div>${pending()}${l.length ? `<div class="decks">${l.slice(0, limit).map(r => { const t = tourTally(r); return `<button class="deck" data-a="tour" data-id="${esc(r.id)}"><span class="dhd">${dart(artOf1(r))}<strong>${esc(r.name)}</strong></span><span>${esc([fecha(r.date), r.place].filter(Boolean).join(' · '))}</span><span>${esc(deckOf(r))}</span><span class="num">${[posTxt(r) && `<b>${posTxt(r)}</b>`, t.n ? wlt(t) : 'Sin rondas'].filter(Boolean).join(' · ')}</span>${t.n ? meter(t) : ''}</button>`; }).join('')}</div>${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}` : empty('Anota cada torneo con su fecha, lugar y mazo. Puedes marcar las rondas mientras juegas, o poner solo el resultado de uno que ya pasó.')}`;
 }
 function tourPage() {
-  const r = recs.get(gv.id); if (!r || r.del) { gv.id = ''; return VIEWS.games(); } const l = roundsOf(r.id), t = tourTally(r), left = daysTo(r.date), open = !done(r), ev = evs.ev.find(x => 'ev:' + x.id === r.id), info = [[fecha(r.date), 'Fecha'], [r.hour, 'Hora'], [r.place, 'Lugar'], [TK[r.kind], 'Tipo'], [deckOf(r), 'Mazo'], [posTxt(r), r.pos ? 'Puesto' : 'Asistencia'], [r.pts, 'Puntos'], [r.fee && money(r.fee, r.cur), 'Inscripción'], [r.prize && money(r.prize, r.cur), 'Premios'], [r.note, 'Nota']].filter(x => x[0]);
+  const r = recs.get(gv.id); if (!r || r.del) { gv.id = ''; return VIEWS.games(); } const l = roundsOf(r.id), t = tourTally(r), left = daysTo(r.date), open = !done(r), ev = evs.ev.find(x => 'ev:' + x.id === r.id), info = [[fecha(r.date), 'Fecha'], [r.hour, 'Hora'], [r.place, 'Lugar'], [r.addr, 'Dirección'], [TK[r.kind], 'Tipo'], [deckOf(r), 'Mazo'], [posTxt(r), r.pos ? 'Puesto' : 'Asistencia'], [r.pts, 'Puntos'], [r.fee && money(r.fee, r.cur), 'Inscripción'], [r.prize && money(r.prize, r.cur), 'Premios'], [r.note, 'Nota']].filter(x => x[0]);
   return `<div class="bkh"><button data-a="tourback" aria-label="Volver a mis torneos">‹</button>${dart(artOf1(r))}<div><h1>${esc(r.name)}</h1><p class="dim num">${t.n ? `${wlt(t)} · ${t.pct}% ganadas` : left > 0 ? inDays(r.date) : 'Marca tu primera ronda'}</p></div><button data-a="touredit" data-id="${esc(r.id)}">Editar</button></div>
   ${open && left >= 0 && ev && ev.d !== r.date ? `<div class="note"><span>La fecha oficial ahora es ${esc(fecha(ev.d))}.</span><button data-a="evdate" data-id="${esc(r.id)}">Cambiar</button></div>` : ''}
-  <div class="cols"><section>${left > 0 ? `<div class="log"><h2 style="margin:0">${inDays(r.date)}</h2><p>Ese día, entra aquí para marcar tus rondas.</p><button class="pri" data-a="dia" data-id="${esc(r.id)}">Prepararme</button><button data-a="ics" data-id="${esc(r.id)}">Poner en el calendario del teléfono</button>${r.deck || r.dname ? '' : `<button data-a="touredit" data-id="${esc(r.id)}">Elegir mazo</button>`}<button data-a="notour" data-id="${esc(r.id)}">Ya no voy</button></div>` : `<div class="log"><h2 style="margin:0">Ronda ${l.length + 1}</h2>${logPanel(all('game'))}<button data-a="bye">Bye (pasé sin jugar)</button>${open ? `<button data-a="notour" data-id="${esc(r.id)}">Al final no fui</button>` : ''}</div>`}${!r.pos && left <= 0 ? `<div class="note" style="margin-top:16px"><span>¿Terminó? Anota en qué puesto quedaste.</span><button data-a="touredit" data-id="${esc(r.id)}">Anotar puesto</button></div>` : ''}</section>
+  <div class="cols"><section>${left > 0 ? `<div class="log"><h2 style="margin:0">${inDays(r.date)}</h2><p>Ese día, entra aquí para marcar tus rondas.</p><button class="pri" data-a="dia" data-id="${esc(r.id)}">Prepararme</button>${r.map ? `<a class="btn" href="${esc(r.map)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}<div class="two"><button data-a="ics" data-id="${esc(r.id)}">Calendario del teléfono</button><a class="btn" href="${esc(gcal(r))}" target="_blank" rel="noopener">Google Calendar</a></div>${r.deck || r.dname ? '' : `<button data-a="touredit" data-id="${esc(r.id)}">Elegir mazo</button>`}<button data-a="notour" data-id="${esc(r.id)}">Ya no voy</button></div>` : `<div class="log"><h2 style="margin:0">Ronda ${l.length + 1}</h2>${logPanel(all('game'))}<button data-a="bye">Bye (pasé sin jugar)</button>${open ? `<button data-a="notour" data-id="${esc(r.id)}">Al final no fui</button>` : ''}</div>`}${!r.pos && left <= 0 ? `<div class="note" style="margin-top:16px"><span>¿Terminó? Anota en qué puesto quedaste.</span><button data-a="touredit" data-id="${esc(r.id)}">Anotar puesto</button></div>` : ''}</section>
   <section><h2>${left > 0 ? 'Datos' : 'Rondas'}</h2>${left > 0 ? '' : l.map((x, i) => gameRow(x, [`Ronda ${i + 1}`, x.first === true ? 'partí primero' : x.first === false ? 'partí segundo' : '', x.note])).join('') || `<p class="dim">${t.n ? 'Anotaste solo el resultado total. Si marcas rondas, se usarán esas.' : 'Nada por ahora.'}</p>`}<dl>${info.map(([v, k]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${/^https:/.test(r.url || '') ? `<p style="margin-top:12px"><a href="${esc(r.url)}" target="_blank" rel="noopener">Página oficial del torneo</a></p>` : ''}</section></div>`;
 }
 function drawTour() {
@@ -814,7 +817,7 @@ const TOUR = {
   touredit: e => { const x = recs.get(e.id), last = all('tour').sort((a, b) => b.t - a.t).find(x => !x.id.startsWith('ev:')); cur = { k: 'tour', isNew: !x, r: x ? { ...x } : { id: uid(), type: 'tour', name: '', kind: last?.kind || 'liga', date: e.v || today(), hour: '', url: '', place: last?.place || '', deck: recs.get(g.deck) && !recs.get(g.deck).del ? g.deck : all('deck')[0]?.id || '', dname: '', pos: 0, n: 0, w: 0, l: 0, t_: 0, pts: 0, fee: 0, prize: 0, cur: conf().cur, note: '' } }; drawTour(); },
   savetour: () => {
     const v = id => $('#' + id)?.value.trim() || '', n = id => Math.max(0, parseInt(v(id)) || 0), o = cur.r, r = { ...o, kind: v('tkind'), date: v('tdate') || today(), place: v('tplace'), hour: v('thour'), deck: v('tdeck') === '?' ? '' : v('tdeck'), dname: v('tdeck') ? '' : v('tdn'), pos: n('tpos'), n: n('tn'), pts: n('tpts'), fee: n('tfee'), prize: n('tprize'), note: v('tnote') };
-    r.name = v('tname') || TK[r.kind]; if ($('#tw')) Object.assign(r, { w: Math.min(99, n('tw')), l: Math.min(99, n('tl')), t_: Math.min(99, n('tt')) });
+    r.name = v('tname') || TK[r.kind]; if (r.addr && r.place !== o.place) { delete r.addr; delete r.map; } if ($('#tw')) Object.assign(r, { w: Math.min(99, n('tw')), l: Math.min(99, n('tl')), t_: Math.min(99, n('tt')) });
     if (r.pos && r.n && r.pos > r.n) return toast('El puesto no puede ser mayor que la cantidad de jugadores');
     const isNew = cur.isNew, now = today(), rep = +v('trep') || 1, clean = { pos: 0, n: 0, pts: 0, prize: 0, w: 0, l: 0, t_: 0 }; r.plan = r.date > now ? 1 : r.date === now ? o.plan || 0 : 0; if (isNew && r.plan) Object.assign(r, clean);
     const more = Array.from({ length: rep - 1 }, (_, i) => { const d = addDays(r.date, 7 * (i + 1)); return { ...r, ...clean, id: uid(), date: d, plan: d >= now ? 1 : 0 }; }).filter(x => x.plan);
@@ -894,18 +897,18 @@ function calHtml() {
   const P = plans(), next = O.filter(x => x.d >= now), title = first.toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }), long = d => new Date(d + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
   const cell = i => { const d = `${kal.m}-${String(i + 1).padStart(2, '0')}`, a = my.get(d)?.length || 0, b = of.get(d)?.length || 0; return `<button data-a="cald" data-v="${d}" class="${[d === now && 'now', d === kal.d && 'on'].filter(Boolean).join(' ')}" aria-pressed="${d === kal.d}" aria-label="${esc(long(d) + (a ? `, ${a} ${a === 1 ? 'torneo mío' : 'torneos míos'}` : '') + (b ? `, ${b} ${b === 1 ? 'oficial' : 'oficiales'}` : ''))}"><span class="num">${i + 1}</span><span class="mks">${a ? '<i class="mk me"></i>' : ''}${b ? '<i class="mk"></i>' : ''}</span></button>`; };
   const zone = `<select id="calz" aria-label="Torneos oficiales de">${opts({ cl: 'Chile', lat: 'Latinoamérica', all: 'Todo el mundo' }, kal.z)}</select>`;
-  const day = kal.d && `<h2 class="cap">${esc(long(kal.d))}</h2>${(my.get(kal.d) || []).map(myRow).join('')}${(of.get(kal.d) || []).map(evRow).join('') || (my.has(kal.d) ? '' : '<p class="dim">No hay torneos ese día.</p>')}<div class="tools"><button class="pri" data-a="touredit" data-id="" data-v="${kal.d}">${kal.d > now ? 'Agendar' : 'Anotar'} torneo este día</button><button data-a="cald" data-v="${kal.d}">Ver todos</button></div>`;
-  return `<div class="cols calw"><section><div class="calh"><button data-a="calm" data-v="-1" aria-label="Mes anterior">‹</button><h2 class="cap">${esc(title)}</h2><button data-a="calm" data-v="1" aria-label="Mes siguiente">›</button></div>
+  const day = kal.d && `<h2 class="cap">${esc(long(kal.d))}</h2>${(my.get(kal.d) || []).map(myRow).join('')}${(of.get(kal.d) || []).map(evRow).join('') || (my.has(kal.d) ? '' : '<p class="dim">No hay torneos tuyos ni oficiales ese día.</p>')}${lgDayHtml(kal.d)}<div class="tools"><button class="pri" data-a="touredit" data-id="" data-v="${kal.d}">${kal.d > now ? 'Agendar' : 'Anotar'} torneo este día</button><button data-a="cald" data-v="${kal.d}">Ver todos</button></div>`;
+  return `<button class="lgb" data-a="gsub" data-v="lig">${PIN}<span><strong>Ligas en Viña y Concón</strong><small>Mapa, horarios y agenda</small></span>${ico('next')}</button><div class="cols calw"><section><div class="calh"><button data-a="calm" data-v="-1" aria-label="Mes anterior">‹</button><h2 class="cap">${esc(title)}</h2><button data-a="calm" data-v="1" aria-label="Mes siguiente">›</button></div>
   <div class="cal"><b>lu</b><b>ma</b><b>mi</b><b>ju</b><b>vi</b><b>sá</b><b>do</b>${'<i></i>'.repeat(pad)}${Array.from({ length: len }, (_, i) => cell(i)).join('')}</div>
   <p class="dim leg"><span><i class="mk me"></i> Mis torneos</span><span><i class="mk"></i> Oficiales (día en que empiezan)</span>${kal.m !== now.slice(0, 7) ? '<button class="link" data-a="caltoday">Volver a hoy</button>' : ''}</p></section>
   <section>${day || `<div class="tools"><button class="pri" data-a="touredit" data-id="" data-v="${addDays(now, 1)}">Agendar torneo</button>${P.length > 1 ? '<button data-a="ics" data-id="">Pasar todos al calendario del teléfono</button>' : ''}</div>
-  <h2>Mis próximos torneos</h2>${P.slice(0, limit).map(myRow).join('') || '<p class="dim">Agenda la liga de tu tienda, o toca “Voy a ir” en un torneo oficial.</p>'}
+  <h2>Mis próximos torneos</h2>${P.slice(0, limit).map(myRow).join('') || '<p class="dim">Agenda una liga cerca, o toca “Voy a ir” en un torneo oficial.</p>'}
   <div class="ofh"><h2>Oficiales</h2>${zone}</div>${next.map(evRow).join('') || `<p class="dim">${evs.ev.length ? 'No hay fechas anunciadas por ahora.' : 'Todavía no se cargan las fechas. Revisa tu conexión.'}</p>`}
-  <p class="dim" style="margin-top:12px">${evs.at ? `Fechas de <a href="https://limitlesstcg.com/tournaments/upcoming" target="_blank" rel="noopener">Limitless</a>, revisadas el ${esc(fecha(evs.at))}. ` : ''}Las ligas y copas de tiendas no vienen aquí: búscalas en el <a href="https://events.pokemon.com/EventLocator" target="_blank" rel="noopener">buscador oficial de Pokémon</a>.</p>`}</section></div>`;
+  <p class="dim" style="margin-top:12px">${evs.at ? `Fechas de <a href="https://limitlesstcg.com/tournaments/upcoming" target="_blank" rel="noopener">Limitless</a>, revisadas el ${esc(fecha(evs.at))}. ` : ''}Más tiendas certificadas en el <a href="https://events.pokemon.com/EventLocator" target="_blank" rel="noopener">buscador oficial de Pokémon</a>.</p>`}</section></div>`;
 }
 function icsOf(l) { // archivo que abren el calendario del iPhone, el de Android y el del computador
   const x = s => String(s || '').replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n'), al = (t, r) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + x(r.name), 'TRIGGER:' + t, 'END:VALARM'], stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mis cartas//ES', ...l.flatMap(r => { const d = r.date.replace(/-/g, ''); return ['BEGIN:VEVENT', `UID:${r.id}@mis-cartas`, 'DTSTAMP:' + stamp, ...r.hour ? [`DTSTART:${d}T${r.hour.replace(':', '').slice(0, 4)}00`, 'DURATION:PT4H'] : ['DTSTART;VALUE=DATE:' + d], 'SUMMARY:' + x(r.name), ...r.place ? ['LOCATION:' + x(r.place)] : [], ...r.deck || r.dname ? ['DESCRIPTION:' + x('Mazo: ' + deckOf(r))] : [], ...al(r.hour ? '-P1D' : '-PT12H', r), ...r.hour ? al('-PT2H', r) : [], 'END:VEVENT']; }), 'END:VCALENDAR', ''].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mis cartas//ES', ...l.flatMap(r => { const d = r.date.replace(/-/g, ''); return ['BEGIN:VEVENT', `UID:${r.id}@mis-cartas`, 'DTSTAMP:' + stamp, ...r.hour ? [`DTSTART:${d}T${r.hour.replace(':', '').slice(0, 4)}00`, 'DURATION:PT4H'] : ['DTSTART;VALUE=DATE:' + d], 'SUMMARY:' + x(r.name), ...r.place ? ['LOCATION:' + x([r.place, r.addr].filter(Boolean).join(', '))] : [], ...r.deck || r.dname ? ['DESCRIPTION:' + x('Mazo: ' + deckOf(r))] : [], ...al(r.hour ? '-P1D' : '-PT12H', r), ...r.hour ? al('-PT2H', r) : [], 'END:VEVENT']; }), 'END:VCALENDAR', ''].join('\r\n');
 }
 function statsHtml() {
   const f = gv.f, from = f.t === 'y' ? today().slice(0, 4) + '-01-01' : f.t === 'all' ? '' : new Date(Date.now() - f.t * 864e5).toLocaleDateString('sv');
@@ -1138,7 +1141,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=43');
+    scan.w = new Worker('escaner.js?v=44');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1358,7 +1361,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1531,8 +1534,9 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   if (guest) return bootGuest();
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; bulk = await kvGet('bulk') || bulk; useEtapas(await kvGet('etapas')); liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
-  const c = await kvGet('catalog'); if (c) useCatalog(c);
+  const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
+  Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig;
+  const c = K.catalog; if (c) useCatalog(c);
   start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,6 +1,6 @@
 'use strict';
 /* Secciones de Inicio a tu gusto. Se carga antes que app.js. Registro pref:home { l: [secciones en orden] } */
-const HSEC = { news: 'Novedades', day: 'Carta del día', bud: 'Presupuesto del mes', quest: 'Metas de juego', hot: 'Mazos del momento', value: 'Cómo va el valor', last: 'Últimas que agregaste', goals: 'Colección más avanzada', movers: 'Lo que más se movió' }, HBASE = ['news', 'day', 'bud', 'quest', 'hot', 'value'];
+const HSEC = { news: 'Novedades', lig: 'Ligas cerca', day: 'Carta del día', bud: 'Presupuesto del mes', quest: 'Metas de juego', hot: 'Mazos del momento', value: 'Cómo va el valor', last: 'Últimas que agregaste', goals: 'Colección más avanzada', movers: 'Lo que más se movió' }, HBASE = ['news', 'lig', 'day', 'bud', 'quest', 'hot', 'value'];
 const homeList = () => { const r = recs.get('pref:home'); return r && !r.del ? r.l.filter(k => HSEC[k]) : HBASE; };
 const homeSecs = X => homeList().map(k => X[k]?.() || '').join('\n') + '<div class="two hbt"><button data-a="hmap">Todo lo que puedes hacer</button><button data-a="hset">Ordenar Inicio</button></div>';
 function drawHome() {
