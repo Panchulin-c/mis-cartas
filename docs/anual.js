@@ -1,0 +1,36 @@
+'use strict';
+/* Tu año Pokémon: resumen en una imagen para compartir. Se carga antes que app.js. */
+function yearData(Y) {
+  const on = r => r.date?.startsWith(Y), mv = all('mov').filter(on), T = [], add = (k, v, s = '') => T.push({ k, v, s }), nm = l => nameOf(l.c), cnt = (n, a, b) => `${n.toLocaleString('es-CL')} ${n === 1 ? a : b}`;
+  const seen = new Set(), top = holdings().filter(i => i.q > 0 && byId.has(i.c) && i.p > 0).sort((a, b) => b.p - a.p).filter(i => !seen.has(i.c) && seen.add(i.c)).slice(0, 3);
+  if (top[0]) add('Mi carta más valiosa', nameOf(top[0].c), { m: top[0].p });
+  const vs = all('val').filter(r => r.id.slice(4, 8) === Y).sort((a, b) => a.id.localeCompare(b.id)), a = vs[0], z = vs.at(-1); if (a && z && a !== z) { const x = convert(a.val, a.cur), y = convert(z.val, z.cur); if (y > x) add('Mi colección creció', { m: y - x }, `desde el ${fecha(a.id.slice(4))}`); }
+  const inn = mv.reduce((s, r) => s + units(r.in || []), 0); if (inn) add('Cartas nuevas', inn.toLocaleString('es-CL'), 'sumadas a mi colección');
+  const sl = mv.filter(r => r.kind === 'sale' && signed(r) > 0).sort((a, b) => signed(b) - signed(a))[0]; if (sl) add('Mi mejor venta', sl.out.length === 1 ? nm(sl.out[0]) : cnt(units(sl.out), 'carta', 'cartas'), { m: signed(sl) });
+  const w = l => l.reduce((s, x) => s + (x.u || 0) * x.q, 0), tr = mv.filter(r => r.kind === 'trade' && r.in.length && r.out.length && [...r.in, ...r.out].every(l => l.u > 0)).map(r => ({ r, g: w(r.in) + signed(r) - w(r.out) })).sort((a, b) => b.g - a.g)[0]; if (tr?.g > 0) { const b = tr.r.in.slice().sort((a, b) => b.u - a.u)[0]; add('Mi mejor cambio', `Recibí ${nm(b)}`, { m: tr.g, pre: '+' }); }
+  const G = [...all('game').filter(x => !isBye(x)), ...tours().filter(r => !roundsOf(r.id).length).flatMap(fake)].filter(on), by = new Map(); for (const x of G) { const k = deckOf(x); (by.get(k) || by.set(k, []).get(k)).push(x); }
+  const dk = [...by].map(([k, l]) => ({ k, t: tally(l) })).filter(x => x.t.w).sort((a, b) => b.t.w - a.t.w || b.t.pct - a.t.pct)[0]; if (dk) add('Mi mazo más ganador', dk.k, `${cnt(dk.t.w, 'ganada', 'ganadas')}, ${dk.t.pct}%`);
+  if (G.length) { const t = tally(G); add('Partidas', G.length.toLocaleString('es-CL'), `${t.pct}% ganadas`); }
+  const to = tours().filter(on), bt = to.filter(r => r.pos).sort((a, b) => a.pos - b.pos || (b.n || 0) - (a.n || 0))[0]; if (to.length) add('Torneos', String(to.length), bt ? `Mejor puesto: ${posTxt(bt)}` : '');
+  const P = packs().filter(on); if (P.length) { const b = P.flatMap(r => r.in).sort((a, b) => (lp(b) || 0) - (lp(a) || 0))[0]; add('Sobres abiertos', P.reduce((s, r) => s + packN(r), 0).toLocaleString('es-CL'), b ? `La mejor: ${nm(b)}` : ''); }
+  return { T: T.slice(0, 8), top };
+}
+async function yearPic(Y, cash) {
+  const { T, top } = yearData(Y), W = 1080, H = 1920, k = document.createElement('canvas'); k.width = W; k.height = H; const x = k.getContext('2d'), F = (w, s) => `${w} ${s}px ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif`, B = await Promise.all(top.map(i => cardBmp({ c: i.c, st: i.s })));
+  const fit = (t, w) => { t = String(t); if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trim() + '…'; }, val = v => typeof v === 'object' ? cash ? (v.pre || '') + money(v.m) : '' : v;
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#21409a'); g.addColorStop(.55, '#5a4bb0'); g.addColorStop(1, '#141b33'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic'; x.textAlign = 'center';
+  x.fillStyle = '#fff'; x.font = F(700, 62); x.fillText('Mi año Pokémon', W / 2, 150); x.fillStyle = '#ffcb05'; x.font = F(900, 250); x.fillText(Y, W / 2, 370);
+  const cw = 330, ch = cw * 88 / 63, O = { 1: [[0, 0]], 2: [[-1, 1], [1, 0]], 3: [[-1, 1], [1, 2], [0, 0]] }[top.length] || []; for (const [p, i] of O) { x.save(); x.translate(W / 2 + p * (top.length === 2 ? 170 : 285), 690 + Math.abs(p) * 34); x.rotate(p * .13); const s = p || top.length === 1 ? 1 : 1.1, w = cw * s, h = ch * s; x.shadowColor = '#0008'; x.shadowBlur = 40; x.shadowOffsetY = 16; x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, w * .045); x.fillStyle = '#d5dcef'; x.fill(); x.shadowColor = 'transparent'; x.clip(); if (B[i]) x.drawImage(B[i], -w / 2, -h / 2, w, h); else { x.fillStyle = '#141b33'; x.font = F(700, 30); x.fillText(fit(nameOf(top[i].c), w - 20), 0, 0); } x.restore(); }
+  const L = T.filter(t => val(t.v) !== ''), y0 = top.length ? 1000 : 480, rows = Math.ceil(L.length / 2), gap = 22, tw = (W - 96 - gap) / 2, th = Math.min(top.length ? 196 : 260, (H - y0 - 70 - gap * (rows - 1)) / Math.max(1, rows)); x.textAlign = 'left';
+  L.forEach((t, i) => { const wide = i === L.length - 1 && L.length % 2, X = 48 + (i % 2) * (tw + gap), y = y0 + Math.floor(i / 2) * (th + gap), w = wide ? W - 96 : tw; x.fillStyle = '#ffffff1f'; x.beginPath(); x.roundRect(X, y, w, th, 30); x.fill(); x.fillStyle = '#dfe5fa'; x.font = F(600, 30); x.fillText(fit(t.k, w - 56), X + 28, y + 52); x.fillStyle = '#fff'; let s = 50; do x.font = F(800, s); while (x.measureText(val(t.v)).width > w - 56 && (s -= 2) > 32); x.fillText(fit(val(t.v), w - 56), X + 28, y + 114); x.fillStyle = '#ffcb05'; x.font = F(700, 32); x.fillText(fit(val(t.s), w - 56), X + 28, y + 162); });
+  B.forEach(b => b?.close?.()); return new File([await new Promise(r => k.toBlob(r, 'image/jpeg', .92))], `mi-ano-pokemon-${Y}.jpg`, { type: 'image/jpeg' });
+}
+async function yearSheet(Y, cash) {
+  const now = today(), last = String(now.slice(0, 4) - 1), years = [now.slice(0, 4), ...all('mov').concat(all('game')).some(r => r.date?.startsWith(last)) ? [last] : []]; Y = Y || (now.slice(5, 7) === '01' && years[1] ? last : years[0]); cash = cash ?? ls.get('ycash') !== '0';
+  const me = cur = { k: 'year', Y, cash, files: [] }, top = `${head('Tu año Pokémon')}${years.length > 1 ? `<div class="seg">${years.map(y => `<button data-a="year" data-v="${y}" class="${y === Y ? 'on' : ''}">${y}</button>`).join('')}</div>` : ''}<div class="seg">${[['1', 'Con montos'], ['0', 'Sin montos']].map(([v, t]) => `<button data-a="ycash" data-v="${v}" class="${(v === '1') === cash ? 'on' : ''}" aria-pressed="${(v === '1') === cash}">${t}</button>`).join('')}</div>`;
+  if (!yearData(Y).T.length) return sheet(`${head('Tu año Pokémon')}<p>Todavía no hay nada anotado este año. Agrega cartas, ventas o partidas y vuelve.</p>`);
+  sheet(`${top}<p role="status">Armando tu imagen.</p>`); try { me.files = [await yearPic(Y, cash)]; } catch { if (cur === me) sheet(`${top}<p>No pude armar la imagen. Revisa tu conexión y prueba otra vez.</p>`); return; }
+  if (cur !== me) return; opics.forEach(u => URL.revokeObjectURL(u)); opics = me.files.map(f => URL.createObjectURL(f)); const can = navigator.canShare?.({ files: me.files });
+  sheet(`${top}<div class="two">${can ? '<button class="pri big1" data-a="oshare">Compartir</button>' : ''}<button class="big1${can ? '' : ' pri'}" data-a="osave">Descargar</button></div><div class="opv"><img src="${opics[0]}" alt="Resumen de tu año Pokémon ${Y}"></div>`);
+}
+const YEAR = { year: e => yearSheet(e.v), ycash: e => { ls.set('ycash', e.v); yearSheet(cur.Y, e.v === '1'); } };

@@ -454,10 +454,10 @@ function offerHtml() {
   const O = offers(), dup = `<select id="odup" aria-label="Agregar repetidas"><option value="">Agregar repetidas</option><option value="1">Dejándome 1 de cada una</option><option value="4">Dejándome 4 de cada una</option></select>`;
   if (!holdings().length) return empty('Primero agrega tus cartas. Después eliges aquí las que quieres vender.');
   if (osel) return `<div class="ofh" style="margin-top:0"><h2>Toca las que vendes</h2><button class="pri" data-a="osel">Listo${O.length ? ` (${O.length})` : ''}</button></div><input id="oq" value="${esc(oq)}" placeholder="Buscar en mis cartas" aria-label="Buscar en mis cartas" autocomplete="off" style="margin:12px 0"><div id="opk">${pickOffer()}</div>`;
-  if (!O.length) return empty('Elige las cartas que quieres vender, pon tu precio y envía un enlace o una imagen por WhatsApp o Instagram.', `<div class="two"><button class="pri" data-a="osel">Elegir cartas</button>${dup}</div>`);
+  if (!O.length) return empty('Elige las cartas que quieres vender, pon tu precio y envía un enlace o una imagen por WhatsApp o Instagram.', `<div class="two"><button class="pri" data-a="osel">Elegir cartas</button>${dup}</div>`) + tipsHtml();
   const n = O.reduce((s, o) => s + o.n, 0);
   return `<div class="sum"><h1 class="num">${money(O.reduce((s, o) => s + (o.p || 0) * o.n, 0))}</h1><p>${n} ${n === 1 ? 'carta' : 'cartas'} en venta<br><span class="dim num">A precio de mercado ${money(O.filter(o => o.p != null).reduce((s, o) => s + (stPrice(o.r.c, o.r.st) || 0) * o.n, 0))}</span></p></div>
-  <button class="pri big1" data-a="shoffer">${ico('send')}Compartir mi lista</button>
+  <button class="pri big1" data-a="shoffer">${ico('send')}Compartir mi lista</button>${tipsHtml()}
   <section><div class="tools"><button data-a="osel">Elegir cartas</button>${dup}<select id="oadj" aria-label="Cambiar todos los precios"><option value="">Cambiar precios</option>${[['1', 'Precio de hoy'], ['.9', 'Hoy menos 10%'], ['.8', 'Hoy menos 20%'], ['1.1', 'Hoy más 10%']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
   ${O.slice(0, limit).map(({ r, n, p }) => `<div class="ofr"><div class="row">${pic(r.c, 0, r.st.split('|')[1], r.st.split('|')[0])}<button class="t" data-a="card" data-c="${esc(r.c)}" data-st="${esc(r.st)}">${esc(nameOf(r.c))}<small class="num">${esc(stName(r.c, r.st))} · vale ${money(stPrice(r.c, r.st))}</small></button><input class="gc" data-offer="${esc(r.id)}" type="number" inputmode="decimal" min="0" step="any" enterkeyhint="next" value="${p == null ? '' : nice(p)}" placeholder="A convenir" aria-label="Precio de ${esc(nameOf(r.c))} en ${esc(cur1())}"></div><div class="ofa">${have(r.c, r.st) > 1 ? stepper('oqty', n, `data-id="${esc(r.id)}"`) : ''}<button data-a="osold" data-id="${esc(r.id)}">Se vendió</button><button data-a="ooff" data-id="${esc(r.id)}">Quitar</button></div></div>`).join('')}${O.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}</section>`;
 }
@@ -500,7 +500,7 @@ const OFFER = {
 function saveOffer(t) { const r = recs.get(t.dataset.offer); if (!r) return; const val = t.value === '' || !(+t.value >= 0) ? null : +t.value; store({ ...r, val, cur: cur1(), t: Math.max(Date.now(), (r.t || 0) + 1), dirty: 1 }); t.classList.add('ok'); clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
 function dupOffers(keep) { // ofrece lo que sobra de cada carta
   const by = new Map(), on = new Set(offers().map(o => o.r.id)), add = []; for (const i of holdings()) (by.get(i.c) || by.set(i.c, []).get(i.c)).push(i);
-  for (const [c, l] of by) { let left = l.reduce((s, i) => s + i.q, 0) - keep; if (!byId.has(c)) continue; for (const i of l.sort((a, b) => (a.p || 0) - (b.p || 0))) { const n = Math.min(left, i.q); if (n <= 0) break; left -= n; if (!on.has(offId(c, i.s))) add.push(offRec(c, i.s, n)); } }
+  for (const [c, l] of by) { let left = l.reduce((s, i) => s + i.q, 0) - keep; if (!byId.has(c)) continue; for (const i of l.sort((a, b) => (a.p || 0) - (b.p || 0))) { const n = Math.min(left, i.q - lentQ(c, i.s)); if (n <= 0) continue; left -= n; if (!on.has(offId(c, i.s))) add.push(offRec(c, i.s, n)); } }
   if (add.length) putAll(add, `${add.length} ${add.length === 1 ? 'carta puesta' : 'cartas puestas'} en venta`); else { toast('No tienes más repetidas'); render(); }
 }
 function softRender() { const a = document.activeElement; if (a && $('#main').contains(a) && /INPUT|SELECT/.test(a.tagName)) return; render(); }
@@ -697,7 +697,7 @@ const VIEWS = {
     <div id="res">${resHtml()}</div>`;
   },
   movs() {
-    const sw = `<div class="seg subs three">${[['hist', 'Historial'], ['offer', 'En venta'], ['gain', 'Ganancia']].map(([k, t]) => `<button data-a="msub" data-v="${k}" class="${msub === k ? 'on' : ''}" aria-pressed="${msub === k}">${t}</button>`).join('')}</div>`; if (msub === 'gain') return sw + gainHtml(); if (msub === 'offer') return sw + offerHtml();
+    const sw = `<div class="seg subs three four">${[['hist', 'Historial'], ['offer', 'En venta'], ['packs', 'Sobres'], ['gain', 'Ganancia']].map(([k, t]) => `<button data-a="msub" data-v="${k}" class="${msub === k ? 'on' : ''}" aria-pressed="${msub === k}">${t}</button>`).join('')}</div>`; if (msub === 'gain') return sw + gainHtml(); if (msub === 'offer') return sw + offerHtml(); if (msub === 'packs') return sw + packHtml();
     const won = ledger().by;
     const l = all('mov').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const mon = today().slice(0, 7), sum = f => l.filter(f).reduce((s, r) => s + signed(r), 0);
@@ -707,7 +707,7 @@ const VIEWS = {
     ${months(l)}<h2>Historial</h2>${l.slice(0, limit).map(r => {
       const d = (ls, s) => (ls || []).map(x => `${s}${x.q} ${nameOf(x.c)}`).join(', ');
       const pv = [...(r.kind === 'sale' ? r.out : r.in?.length ? r.in : r.out) || []].slice(0, 2);
-      return `<div class="row mv1"><span class="pv">${pv.map(x => pic(x.c, 0, lg(x), x.v)).join('') || '<span class="pic"></span>'}<i class="kd ${r.kind}">${ic({ sale: 'sale', trade: 'trade', buy: 'cart', add: 'cards' }[r.kind] || 'game')}</i></span><button class="t" data-a="movedit" data-id="${esc(r.id)}"><span class="cl2">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}</span><small>${esc(KIND[r.kind])} · ${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}${won.has(r.id) ? ` · <span class="${tone(won.get(r.id))}">${won.get(r.id) < 0 ? 'perdiste' : 'ganaste'} ${money(Math.abs(won.get(r.id)))}</span>` : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
+      return `<div class="row mv1"><span class="pv">${pv.map(x => pic(x.c, 0, lg(x), x.v)).join('') || '<span class="pic"></span>'}<i class="kd ${r.kind}">${ic(r.pk ? r.pk.w === 'buy' ? 'pack' : 'gift' : { sale: 'sale', trade: 'trade', buy: 'cart', add: 'cards' }[r.kind] || 'game')}</i></span><button class="t" data-a="movedit" data-id="${esc(r.id)}"><span class="cl2">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}</span><small>${esc(r.pk ? `${sobres(packN(r))}, ${PKW[r.pk.w].toLowerCase()}` : KIND[r.kind])} · ${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}${won.has(r.id) ? ` · <span class="${tone(won.get(r.id))}">${won.get(r.id) < 0 ? 'perdiste' : 'ganaste'} ${money(Math.abs(won.get(r.id)))}</span>` : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
     }).join('')}${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
   },
   decks() {
@@ -723,15 +723,15 @@ const VIEWS = {
     const top = `<div class="seg subs three four">${[['log', 'Partidas'], ['tour', 'Torneos'], ['cal', 'Calendario'], ['stats', 'Estadísticas']].map(([k, t]) => `<button data-a="gsub" data-v="${k}" class="${gv.sub === k ? 'on' : ''}" aria-pressed="${gv.sub === k}">${t}</button>`).join('')}</div>`;
     if (gv.sub === 'tour') return gv.id ? tourPage() : top + tourList(); if (gv.sub === 'cal') return top + calHtml(); if (gv.sub === 'stats') return top + statsHtml();
     const decks = all('deck').sort((a, b) => a.name.localeCompare(b.name)), games = all('game').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-    if (!decks.length) return top + soon() + empty('Para marcar partidas, crea primero un mazo. Basta con el nombre.', '<button class="pri" data-a="deck" data-id="">Nuevo mazo</button>');
+    if (!decks.length) return top + soon() + empty('Para marcar partidas, crea primero un mazo. Basta con el nombre.', '<div class="two"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button><button data-a="live">Traer de TCG Live</button></div>');
     if (!decks.some(d => d.id === g.deck)) g.deck = decks[0].id;
     const mine = games.filter(x => x.deck === g.deck), t = tally(mine), vs = new Map();
     for (const x of mine) { const k = x.opp || 'Sin anotar'; if (!vs.has(k)) vs.set(k, []); vs.get(k).push(x); }
     const turn = f => { const r = tally(mine.filter(x => x.first === f)); return r.n ? `${r.pct}% (${r.n})` : '—'; };
     return top + soon() + `<div class="log lgp"><p class="lb">Jugué con</p><div class="chips strip" aria-label="Mi mazo">${decks.map(d => `<button data-a="gdeck" data-id="${esc(d.id)}" class="${d.id === g.deck ? 'on' : ''}">${esc(d.name)}</button>`).join('')}</div>
-    ${logPanel(games)}</div>
+    ${logPanel(games)}<button class="dlk" data-a="live">${ic('live')}Traer partida de TCG Live</button></div>
     <div class="cols"><section><h2>${esc(recs.get(g.deck).name)}</h2>${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>${t.w} ganadas, ${t.l} perdidas, ${t.t} empates<br><span class="dim">Partiendo primero ${turn(true)} · segundo ${turn(false)}${streak(mine)}</span></p></div>${[...vs].sort((a, b) => b[1].length - a[1].length).map(([k, x]) => { const r = tally(x); return `<div class="row"><div class="t">${esc(k)}${meter(r)}</div><span class="num">${r.w}-${r.l}-${r.t}</span><b class="num">${r.pct}%</b></div>`; }).join('')}` : '<p class="dim">Todavía no hay partidas con este mazo.</p>'}</section>
-    <section><h2>Últimas partidas</h2>${games.slice(0, 30).map(x => gameRow(x, [deckOf(x), recs.get(x.tour)?.name, fecha(x.date), x.note])).join('') || '<p class="dim">Nada por ahora.</p>'}</section></div>`;
+    <section><h2>Últimas partidas</h2>${games.slice(0, 30).map(x => gameRow(x, [deckOf(x), recs.get(x.tour)?.name, x.net && 'TCG Live', fecha(x.date), x.note])).join('') || '<p class="dim">Nada por ahora.</p>'}</section></div>`;
   },
 };
 const fecha = d => new Date(d + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: d.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' });
@@ -902,7 +902,7 @@ function statsHtml() {
   const every = [...all('game').filter(x => !isBye(x)), ...tours().filter(r => !roundsOf(r.id).length).flatMap(fake)], names = [...new Set([...every, ...tours()].map(deckOf))].sort((a, b) => a.localeCompare(b));
   if (!every.length && !tours().length) return empty('Cuando marques partidas o torneos, aquí verás cuánto ganas, con qué mazo te va mejor y contra quién te cuesta más.');
   if (f.deck && !names.includes(f.deck)) f.deck = '';
-  const ok = x => x.date >= from && (!f.deck || deckOf(x) === f.deck), L = every.filter(x => ok(x) && (f.on === 'all' || !!x.tour === (f.on === 'tour'))).sort((a, b) => b.date.localeCompare(a.date) || (b.rd || 0) - (a.rd || 0) || (b.id || '').localeCompare(a.id || '')), T = f.on === 'free' ? [] : tours().filter(ok), t = tally(L);
+  const ok = x => x.date >= from && (!f.deck || deckOf(x) === f.deck), L = every.filter(x => ok(x) && (f.on === 'all' || (f.on === 'net' ? !!x.net : !!x.tour === (f.on === 'tour')))).sort((a, b) => b.date.localeCompare(a.date) || (b.rd || 0) - (a.rd || 0) || (b.id || '').localeCompare(a.id || '')), T = f.on === 'free' || f.on === 'net' ? [] : tours().filter(ok), t = tally(L);
   const group = (l, key) => { const m = new Map(); for (const x of l) { const k = key(x); if (k) (m.get(k) || m.set(k, []).get(k)).push(x); } return [...m].map(([k, x]) => ({ k, x, r: tally(x) })).sort((a, b) => b.r.n - a.r.n); };
   const row = (k, r, small) => `<div class="row"><div class="t">${esc(k)}${small ? `<small>${esc(small)}</small>` : ''}${r.n ? meter(r) : ''}</div>${r.n ? `<span class="num">${wlt(r)}</span><b class="num">${r.pct}%</b>` : '<span class="dim">Sin rondas</span>'}</div>`;
   const best = l => { const p = l.filter(r => r.pos).sort((a, b) => a.pos - b.pos || b.n - a.n)[0]; return p && `mejor puesto ${posTxt(p)}`; }, cnt = n => `${n} ${n === 1 ? 'torneo' : 'torneos'}`;
@@ -911,7 +911,7 @@ function statsHtml() {
   const top = T.filter(r => r.pos).sort((a, b) => a.pos - b.pos || b.n - a.n)[0], pts = T.reduce((s, r) => s + (r.pts || 0), 0), cash = T.some(r => r.fee || r.prize) ? T.reduce((s, r) => s + net(r), 0) : null;
   const tile = (v, k) => `<div class="stat"><b class="num">${v}</b><span>${k}</span></div>`, turn = v => tally(L.filter(x => x.first === v)), t1 = turn(true), t2 = turn(false);
   const ms = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); const k = d.toLocaleDateString('sv').slice(0, 7); return { t: d.toLocaleDateString('es-CL', { month: 'short' }), r: tally(L.filter(x => x.date.startsWith(k))) }; });
-  return `<div class="tools flt3"><select id="fon" aria-label="Qué partidas">${opts({ all: 'Todo', tour: 'Solo torneos', free: 'Solo práctica' }, f.on)}</select><select id="fti" aria-label="Período">${opts({ all: 'Desde siempre', y: 'Este año', 90: 'Últimos 3 meses', 30: 'Último mes' }, f.t)}</select><select id="fdk" aria-label="Mazo"><option value="">Todos los mazos</option>${names.map(n => `<option${n === f.deck ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+  return `<div class="tools flt3"><select id="fon" aria-label="Qué partidas">${opts({ all: 'Todo', tour: 'Solo torneos', free: 'Solo práctica', net: 'Solo TCG Live' }, f.on)}</select><select id="fti" aria-label="Período">${opts({ all: 'Desde siempre', y: 'Este año', 90: 'Últimos 3 meses', 30: 'Último mes' }, f.t)}</select><select id="fdk" aria-label="Mazo"><option value="">Todos los mazos</option>${names.map(n => `<option${n === f.deck ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
   ${!L.length && !T.length ? empty('No hay partidas con estos filtros.') : `${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>ganadas en ${t.n} ${t.n === 1 ? 'partida' : 'partidas'}<br><span class="dim num">${t.w} ganadas, ${t.l} perdidas, ${t.t} empates${L.some(x => !x.id) ? '' : streak(L)}</span></p></div>` : ''}
   ${T.length ? `<div class="stats">${tile(T.length, T.length === 1 ? 'torneo jugado' : 'torneos jugados')}${top ? tile(posTxt(top), `mejor puesto, ${esc(top.name)}`) : ''}${top ? tile(T.filter(r => r.pos && r.pos <= 8).length, 'veces en top 8') : ''}${pts ? tile(pts, 'puntos ganados') : ''}${cash != null ? tile(money(Math.abs(cash)), cash < 0 ? 'gastado, descontando premios' : 'ganado, descontando inscripciones') : ''}</div>` : ''}
   ${hi && hi !== lo ? `<div class="stats">${tile(esc(hi.k), `tu mejor cruce, ${hi.r.pct}% en ${hi.r.n}`)}${tile(esc(lo.k), `el que más te cuesta, ${lo.r.pct}% en ${lo.r.n}`)}</div>` : ''}
@@ -991,7 +991,7 @@ function drawCard() {
   <div class="row"><div class="t">${esc(stName(id, s))}</div>${stepper('tap', o[s] || 0, `data-c="${esc(id)}" data-st="${esc(s)}"`)}</div>
   ${Object.entries(o).filter(([k]) => k !== s).map(([k, n]) => `<div class="row"><div class="t">${esc(stName(id, k))}</div>${stepper('tap', n, `data-c="${esc(id)}" data-st="${esc(k)}"`)}</div>`).join('')}</div>
   <div class="two"><button class="pri" data-a="mov" data-v="sale" data-c="${esc(id)}">Vender</button><button data-a="mov" data-v="trade" data-c="${esc(id)}">Cambiar</button><button data-a="mov" data-v="buy" data-c="${esc(id)}">Comprar</button></div>
-  ${o[s] > 0 ? `<button data-a="offer" data-c="${esc(id)}" data-st="${esc(s)}">${offers().some(x => x.r.id === offId(id, s)) ? 'Quitar de mis ventas' : 'Poner en venta'}</button>` : ''}
+  ${o[s] > 0 ? `<div class="two"><button data-a="offer" data-c="${esc(id)}" data-st="${esc(s)}">${offers().some(x => x.r.id === offId(id, s)) ? 'Quitar de mis ventas' : 'Poner en venta'}</button><button data-a="lend" data-c="${esc(id)}" data-st="${esc(s)}">Prestar</button></div>` : ''}${lentBox(id, s)}
   ${histBox(id, cur.v, g)}${gainBox(id, cur.v, g)}${whereBox(id, s)}${wishBox(id)}
   ${compare(id, cur.v)}
   <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>Promedio</th></tr>${tq ? `<tr><th>TCGMatch</th>${[tq.low, tq.mkt, tq.mid].map(x => `<td class="num">${money(convert(x || null, 'CLP'))}</td>`).join('')}</tr>` : ''}<tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>${tq?.sn ? `<p class="dim" style="margin-bottom:10px">${+tq.sn} ${tq.sn === 1 ? 'venta' : 'ventas'} en TCGMatch en ${LANG[g].toLowerCase()}, precio típico <b class="num">${money(convert(tq.sm, 'CLP'))}</b></p>` : ''}
@@ -1008,7 +1008,7 @@ async function openCard(id, st, g) {
 }
 function openMov(r) { cur = { k: 'mov', r: { cash: null, note: '', date: today(), cur: conf().cur, in: [], out: [], ...structuredClone(r) }, q: { in: '', out: '' } }; if (cur.r.cash != null) cur.auto = false; else cur.auto = true; drawMov(); }
 function drawMov() {
-  if (cur.r.kind === 'trade') return drawTrade();
+  if (cur.r.kind === 'trade') return drawTrade(); if (cur.r.pk) return drawPack();
   const { r } = cur, sale = r.kind === 'sale', side = (s, t) => `<div class="side"><h3><span>${t}</span><span class="num">${money(value(r[s]))}</span></h3>
     ${r[s].map((l, i) => `<div class="row">${pic(l.c)}<div class="t">${esc(nameOf(l.c))}<small class="num">${esc(stName(l.c, sk(l)))} · ${money(lp(l))}</small></div>${stepper('line', l.q, `data-s="${s}" data-i="${i}"`)}</div>${s === 'in' ? `<div class="ls">${isJa(l.c) ? '' : `<select data-ls="g" data-i="${i}" aria-label="Idioma">${opts({ ...(l.g ? {} : { '': 'Idioma' }), es: 'Español', en: 'Inglés', pt: 'Portugués' }, l.g || '')}</select>`}<select data-ls="v" data-i="${i}" aria-label="Versión">${opts(vOpts(byId.get(l.c)), l.v || '')}</select><select data-ls="k" data-i="${i}" aria-label="Estado">${opts(COND, l.k || '')}</select></div>` : ''}`).join('')}
     <input data-pick="${s}" value="${esc(cur.q[s])}" placeholder="${s === 'out' ? 'Buscar en mis cartas' : 'Buscar carta'}" aria-label="Buscar carta" autocomplete="off"><button data-a="scan" data-s="${s}" style="width:100%;margin-top:8px">Escanear con la cámara</button>${s === 'in' ? langSeg() : ''}<div id="pick-${s}">${picks(s)}</div></div>`;
@@ -1136,7 +1136,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=26');
+    scan.w = new Worker('escaner.js?v=27');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1321,7 +1321,7 @@ function scanAdd(id) {
   else if (cur?.k === 'mov') {
     if (scan.to === 'out') { const [k, st] = scanOut(id, s); if (!k) { drawScan(); return toast('No tienes esa carta en tu colección'); } s = k; scan.vs[id] = k.split('|')[0]; addLine(cur.r.out, id, k, 1, st[k]); }
     else addLine(cur.r.in, id, s, 1);
-    toast(`${nameOf(id)} (${stName(id, s)}) lista en la operación`);
+    if (cur.r.pk) reveal(id, s); else toast(`${nameOf(id)} (${stName(id, s)}) lista en la operación`);
   }
   scan.added = { id, s, slot, old: !scan.to && !!scan.into && scan.old, rec: scan.to ? '' : lastTap?.id }; scan.done = scan.hold; drawScan();
 }
@@ -1356,7 +1356,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   hand: () => { pull(); deal(); }, deal: () => deal(), draw: () => { cur.h.n++; drawHand(); }, backdeck: () => { cur.h = null; drawDeck(); $('#sheet').scrollTop = 0; },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
@@ -1398,7 +1398,7 @@ const ACT = {
     if (!prices.cards[e.c]) { const now = cur; fetchPrice(e.c).then(() => { if (cur === now && !cur.q[e.s]) { pull(); redraw(); $(`[data-pick=${e.s}]`)?.focus(); } }).catch(() => {}); }
   },
   line: e => { pull(); const l = cur.r[e.s], x = l[+e.i]; x.q += +e.d; if (e.s === 'out') x.q = Math.min(x.q, have(x.c, sk(x), cur.r.id)); if (x.q <= 0) l.splice(+e.i, 1); redraw(); },
-  savemov: () => { pull(); const r = cur.r; if (!r.in.length && !r.out.length) return toast('Agrega al menos una carta'); for (const l of [...r.in, ...r.out]) if (!(l.u > 0)) { const p = lp(l); if (p > 0) l.u = Math.round(p * 100) / 100; } close(); const off = recs.has(r.id) || r.kind === 'add' ? [] : r.out.map(l => [recs.get(offId(l.c, sk(l))), l.q]).filter(([o]) => o && !o.del).map(([o, n]) => o.q > n ? { ...o, q: o.q - n } : { ...o, del: 1 }); putAll([r, ...off], `${r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
+  savemov: () => { pull(); const r = cur.r; if (!r.pk && !r.in.length && !r.out.length) return toast('Agrega al menos una carta'); if (r.pk?.w === 'buy' && !r.cash) { toast('Anota cuánto pagaste, o marca Regalo o Premio'); return $('#cash')?.focus(); } const lent = !cur.lentOk && lentWarn(r); if (lent) { cur.lentOk = true; return toast(`${nameOf(lent.c)} está prestada a ${lent.to}. Si igual la entregas, toca Guardar otra vez.`); } for (const l of [...r.in, ...r.out]) if (!(l.u > 0)) { const p = lp(l); if (p > 0) l.u = Math.round(p * 100) / 100; } close(); const off = recs.has(r.id) || r.kind === 'add' ? [] : r.out.map(l => [recs.get(offId(l.c, sk(l))), l.q]).filter(([o]) => o && !o.del).map(([o, n]) => o.q > n ? { ...o, q: o.q - n } : { ...o, del: 1 }); putAll([r, ...off], `${r.pk ? 'Sobre' : r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
   del: () => { const r = recs.get(cur.r.id); close(); put({ ...r, del: 1 }, 'Eliminado'); },
   deck: e => openDeck(e.id),
   dimport: () => { pull(); const { ok, bad } = parseList($('#dlist').value); if (!ok.length) return toast('No encontré cartas en esa lista'); cur.r.lines = ok; drawDeck(); if (bad.length) toast(`${bad.length} sin reconocer: ${bad[0]}`); },
@@ -1466,6 +1466,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'oq') { oq = t.value; $('#opk').innerHTML = pickOffer(); } else if (t.id === 'otit' || t.id === 'ocon') ls.set(t.id, t.value);
   else if (t.id === 'pkq') { bk.q = t.value; $('#pkl').innerHTML = pickList(); }
   else if (t.id === 'cash') cur.auto = false;
+  else if (t.id === 'livet' && t.value.length > 120) takeLive(t.value);
   else if (t.id === 'dopp') { du.opp = t.value; saveDu(); for (const b of document.querySelectorAll('[data-a=duopp]')) { b.classList.toggle('on', norm(b.dataset.v) === norm(t.value)); b.hidden = !norm(b.dataset.v).includes(norm(t.value)); } }
   else if (t.id === 'opp') { g.opp = t.value; for (const b of document.querySelectorAll('[data-a=opp]')) { b.classList.toggle('on', norm(b.dataset.v) === norm(t.value)); b.hidden = !norm(b.dataset.v).includes(norm(t.value)); } }
 });
@@ -1501,7 +1502,7 @@ document.addEventListener('change', e => {
   if (id === 'cv') { cur.v = v; drawCard(); } if (id === 'ck') { cur.kd = v; drawCard(); }
   if (e.target.dataset.ls) { pull(); const l = cur.r.in[+e.target.dataset.i]; l[e.target.dataset.ls] = v; delete l.u; const same = cur.r.in.find(x => x !== l && x.c === l.c && sk(x) === sk(l)); if (same) { same.q += l.q; cur.r.in = cur.r.in.filter(x => x !== l); } drawMov(); }
   if (id === 'sign') { cur.sign = +v; cur.auto = false; pull(); drawMov(); }
-  if (id === 'cash') { pull(); if (cur.r.kind === 'trade') drawMov(); }
+  if (id === 'cash') { pull(); if (cur.r.kind === 'trade' || cur.r.pk) drawMov(); } if (id === 'pkt') { pull(); cur.r.pk = { ...cur.r.pk, t: v }; cur.sealed = new WeakSet(cur.r.in.filter(l => isLiga(l.v))); drawPack(); }
   if (id === 'cur' || id === 'src') put({ ...conf(), [id]: v });
 });
 document.addEventListener('keydown', e => {

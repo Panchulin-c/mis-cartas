@@ -54,7 +54,9 @@ function newsHtml() {
     for (const x of [top(x => x.y > x.o), top(x => x.y < x.o)]) if (x) { const [c, v, g] = unTag(x.k).split('|'), st = Object.keys(stock().get(c)?.st || {}).find(s => s.startsWith(`${v}|${g}|`)) || ''; row(`data-a="card" data-c="${esc(c)}" data-st="${esc(st)}"`, pic(c, 0, g, v), `${esc(nameOf(c))} ${x.y > x.o ? 'subió' : 'bajó'} ${Math.round(Math.abs(x.y / x.o - 1) * 100)}%`, `De ${money(x.o)} a ${money(x.y)} desde tu última visita`); } }
   const t = plans()[0]; if (t && daysTo(t.date) <= 7) row(`data-a="tour" data-id="${esc(t.id)}"`, ico0('cup'), `${inDays(t.date)}${t.hour ? ` a las ${esc(t.hour)}` : ''}: ${esc(t.name)}`, esc(t.place || (daysTo(t.date) ? 'Toca para prepararlo' : 'Toca para marcar tus rondas')));
   const p = all('tour').filter(r => r.date < today() && !done(r)).sort((a, b) => b.date.localeCompare(a.date))[0]; if (p) row(`data-a="tour" data-id="${esc(p.id)}"`, ico0('game'), `¿Cómo te fue en ${esc(p.name)}?`, `${fecha(p.date)}, falta anotarlo`);
-  return L.length ? `<h2>Novedades</h2><div class="nws">${L.slice(0, 4).join('')}</div>` : '';
+  const ln = loans(), l0 = ln[0]; if (l0) row(ln.length === 1 ? `data-a="card" data-c="${esc(l0.c)}" data-st="${esc(l0.st)}"` : 'data-a="loans"', pic(l0.c, 0, l0.st.split('|')[1], l0.st.split('|')[0]), ln.length === 1 ? `${esc(nameOf(l0.c))} está prestada` : `Tienes ${ln.length} cartas prestadas`, ln.length === 1 ? `A ${esc(l0.to)}, ${ago(l0.date)}` : `La más antigua, a ${esc(l0.to)}, ${ago(l0.date)}`);
+  const yr = today(); if (yr.slice(5) >= '12-10' || yr.slice(5) <= '01-15') row('data-a="year"', ico0('star'), 'Tu año Pokémon está listo', 'Míralo y compártelo');
+  return L.length ? `<h2>Novedades</h2><div class="nws">${L.slice(0, 6).join('')}</div>` : '';
 }
 const have1 = k => { const [c, v, g] = unTag(k).split('|'); return Object.entries(stock().get(c)?.st || {}).some(([s, n]) => n > 0 && s.startsWith(`${v}|${g}|`)); };
 

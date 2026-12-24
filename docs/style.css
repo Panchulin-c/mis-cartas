@@ -346,3 +346,14 @@ select{appearance:none;-webkit-appearance:none;padding-right:34px;background-ima
 /* novedades */
 .nws{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}.nw{display:flex;align-items:center;gap:12px;text-align:start;padding:8px 14px 8px 8px;border-radius:14px}.nw strong,.nw small{display:block}.nw small{font-weight:400;color:var(--dim);font-size:14px}.ni{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:10px;background:var(--blue);color:#fff}
 @media (prefers-reduced-motion:reduce){.beam,.pan{transition:none}}
+
+/* sobres, préstamos, TCG Live */
+.pkf{align-items:end}.pkf .full{grid-column:1/-1}.lbx{display:grid;gap:4px}.lbx>span{font-size:14px;color:var(--dim)}.lbx .step{justify-content:space-between}
+.pkv{text-align:center;background:var(--soft);border-radius:18px;padding:16px;margin:12px 0}.pkv b{display:block;font-size:27px;line-height:1.15}.pkv.up b{color:var(--win)}.pkv.down b{color:var(--loss)}.pkv small{color:var(--dim);font-size:14px}
+.pkg{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));margin:14px 0}.tt.gold .pic{box-shadow:0 0 0 2px var(--yel),0 4px 14px #ffcb0566}
+.rev{position:absolute;inset:0;z-index:5;border-radius:0;display:grid;place-content:center;justify-items:center;gap:8px;overflow:hidden;color:#fff;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--t) 70%,#141b33),#0b1122 72%);animation:rvb .25s}.rev:active{transform:none}
+.rev .pic{width:min(62vw,300px,42vh);border-radius:5%/3.6%;overflow:hidden;box-shadow:0 18px 50px #000a;animation:rvc .6s cubic-bezier(.2,1.4,.4,1);z-index:1}.rev strong{font-size:20px;margin-top:10px;z-index:1}.rev b{font-size:38px;line-height:1.1;color:var(--yel);z-index:1}.rev small{opacity:.8;font-weight:400;z-index:1}
+.rays{display:none;position:absolute;width:200vmax;height:200vmax;left:50%;top:42%;margin:-100vmax;background:repeating-conic-gradient(#ffcb0540 0 8deg,transparent 8deg 20deg);animation:rvr 16s linear infinite}.r4 .rays,.r5 .rays,.r6 .rays{display:block}
+@keyframes rvb{from{opacity:0}}@keyframes rvc{from{transform:rotateY(180deg) scale(.4)}}@keyframes rvr{to{transform:rotate(360deg)}}
+.lvr{display:grid;gap:2px;text-align:center;background:var(--soft);border-radius:18px;padding:18px}.lvr b{font-size:32px;line-height:1.1}.lvr.W b{color:var(--win)}.lvr.L b{color:var(--loss)}
+@media (prefers-reduced-motion:reduce){.rev,.rev .pic,.rays{animation:none}}

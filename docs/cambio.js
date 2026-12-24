@@ -3,7 +3,7 @@
 const sides = r => { const c = convert(r.cash || 0, r.cur) || 0; return { L: value(r.out) + Math.max(0, -c), R: value(r.in) + Math.max(0, c) }; };
 function evenUp(r, gap) { // cartas que emparejan: si gano yo, repetidas mías; si pierdo, de las que busco
   const near = (p, g) => p > 0 && p <= g * 1.15 && p >= g * .5, out = [], g = Math.abs(gap);
-  if (gap > 0) { const st = stock(recs.has(r.id) ? r.id : undefined); for (const [c, o] of st) { if (!byId.has(c) || r.in.some(l => l.c === c) || o.total - r.out.filter(l => l.c === c).reduce((s, l) => s + l.q, 0) < 2) continue; for (const s in o.st) { const p = stPrice(c, s), used = r.out.find(l => l.c === c && sk(l) === s)?.q || 0; if (o.st[s] > used && near(p, g)) out.push({ c, s, p, side: 'out' }); } } }
+  if (gap > 0) { const st = stock(recs.has(r.id) ? r.id : undefined); for (const [c, o] of st) { if (!byId.has(c) || r.in.some(l => l.c === c) || o.total - r.out.filter(l => l.c === c).reduce((s, l) => s + l.q, 0) < 2) continue; for (const s in o.st) { const p = stPrice(c, s), used = r.out.find(l => l.c === c && sk(l) === s)?.q || 0; if (o.st[s] - lentQ(c, s) > used && near(p, g)) out.push({ c, s, p, side: 'out' }); } } }
   else for (const w of all('wish')) { const p = wishP(w), s = modeFor(w.c); if (byId.has(w.c) && near(p, g) && !r.in.some(l => l.c === w.c)) out.push({ c: w.c, s, p: stPrice(w.c, s) ?? p, side: 'in' }); }
   const seen = new Set(); return out.sort((a, b) => Math.abs(a.p - g) - Math.abs(b.p - g)).filter(x => !seen.has(x.c) && seen.add(x.c)).slice(0, 3);
 }
@@ -25,8 +25,8 @@ function drawTrade() {
   const b = $('.beam'); if (b) { b.getBoundingClientRect(); b.style.setProperty('--a', tilt + 'deg'); }
 }
 const TRADE = {
-  tsel: e => { pull(); const o = cur.tsel; cur.tsel = o?.s === e.s && o.i === +e.i ? null : { s: e.s, i: +e.i, c: cur.r[e.s][+e.i].c }; drawTrade(); },
-  tfind: e => { pull(); cur.tadd = cur.tadd === e.s ? '' : e.s; cur.tsel = null; drawTrade(); $(`[data-pick=${e.s}]`)?.focus(); },
+  tsel: e => { pull(); const o = cur.tsel; cur.tsel = o?.s === e.s && o.i === +e.i ? null : { s: e.s, i: +e.i, c: cur.r[e.s][+e.i].c }; redraw(); },
+  tfind: e => { pull(); cur.tadd = cur.tadd === e.s ? '' : e.s; cur.tsel = null; redraw(); $(`[data-pick=${e.s}]`)?.focus(); },
   tcash: () => { pull(); const { r } = cur, c = convert(r.cash || 0, r.cur) || 0, { L, R } = sides(r), want = c - (R - L); cur.auto = false; cur.sign = want >= 0 ? 1 : -1; r.cash = nice(convert(Math.abs(want), conf().cur, r.cur)) * cur.sign; drawTrade(); },
   tfix: e => { pull(); addLine(cur.r[e.s], e.c, e.st, 1, e.s === 'out' ? have(e.c, e.st, cur.r.id) : Infinity); drawTrade(); },
 };
