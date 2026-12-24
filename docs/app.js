@@ -222,6 +222,7 @@ async function loadCatalog() {
   getJson('calendario.json').then(x => { if (x?.ev) { evs = x; kvSet('evs', x); softRender(); } }).catch(() => {});
   getJson('pre.json').then(x => { if (x) { pre = x; kvSet('pre', x); softRender(); } }).catch(() => {});
   getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
+  getJson('logos.json').then(x => { if (x) { logos = x; kvSet('logos', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
 }
@@ -1137,7 +1138,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=29');
+    scan.w = new Worker('escaner.js?v=30');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1515,7 +1516,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && e.target.dataset?.pick) $('#pick-' + e.target.dataset.pick + ' [data-a=pick]')?.click();
 });
 document.addEventListener('error', e => { // sin imagen: muestra el nombre
-  if (e.target.tagName === 'IMG') { const b = e.target.closest('[data-c]'); const d = document.createElement('div'); d.className = 'ph'; d.textContent = b ? nameOf(b.dataset.c) : ''; e.target.replaceWith(d); }
+  if (e.target.tagName === 'IMG' && e.target.isConnected && !e.target.matches('.lg,.pa')) { const b = e.target.closest('[data-c]'); const d = document.createElement('div'); d.className = 'ph'; d.textContent = b ? nameOf(b.dataset.c) : ''; e.target.replaceWith(d); }
 }, true);
 let undo = null, toastT, resT;
 function toast(msg, fn) {
@@ -1531,7 +1532,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   if (guest) return bootGuest();
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
+  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();

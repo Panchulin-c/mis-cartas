@@ -13,6 +13,7 @@ jobs:
       - run: node meta.mjs || true
       - run: node calendario.mjs || true
       - run: pip install -q pillow numpy && python huellas.py
+      - run: python logos.py || true
       - run: |
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com

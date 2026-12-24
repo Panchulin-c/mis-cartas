@@ -7,18 +7,27 @@ const RK = { Common: 0, Uncommon: 1, Rare: 2, Promo: 2, 'Rare Holo': 3, 'Holo Ra
 const rk = c => RK[(rars[c.ra] || '').trim()] ?? 0;
 function sym(c) { const r = (rars[c.ra] || '').trim(); if (!r) return ''; const k = rk(c), s = k === 0 ? '<circle cx="6" cy="6" r="4"/>' : k === 1 ? '<path d="M6 1l5 5-5 5-5-5z"/>' : '<path d="M6 .6l1.7 3.5 3.8.5-2.8 2.7.7 3.8L6 9.2l-3.4 1.9.7-3.8L.5 4.6l3.8-.5z"/>'; return `<svg class="sy k${k}" viewBox="0 0 12 12" aria-hidden="true">${s}</svg>`; }
 const special = id => { const c = byId.get(id); return c && rk(c) >= 5 ? ' gold' : ''; };
-const logo = s => s.p ? `<img class="lg" loading="lazy" src="https://assets.tcgdex.net/${s.ja ? 'ja' : 'es'}/${esc(s.p)}/logo.webp" alt="">` : '';
-addEventListener('error', e => { const i = e.target; if (i?.tagName !== 'IMG') return; if (i.classList.contains('lg')) { if (i.src.includes('/es/')) i.src = i.src.replace('/es/', '/en/'); else i.remove(); return; } if (i.srcset) { i.removeAttribute('srcset'); return; } if (i.closest('.pic')) { const p = document.createElement('div'); p.className = 'ph'; p.textContent = i.alt; i.replaceWith(p); } }, true);
+let logos = {}, arts = null, artKey; // logos: expansión -> idioma en TCGdex, ruta de otra expansión o archivo propio (ver logos.py)
+function artOf(s) { // la carta más especial con foto, para la placa de las expansiones sin logo
+  if (!arts || artKey[0] !== extra || artKey[1] !== liga || artKey[2] !== cards) {
+    arts = new Map(); artKey = [extra, liga, cards];
+    for (const c of cards) { const k = (!/Trainer|Energy/.test(tyOf(c)) && !/energ/i.test(c.en) ? 10 : 0) + rk(c), o = arts.get(c.set); if (o && k <= o.k) continue; const id = imgUrl(c, 0) ? c.id : c.tw; if (id && imgUrl(byId.get(id), 0)) arts.set(c.set, { k, id, c }); }
+  }
+  return arts.get(s);
+}
+const plate = s => { const a = artOf(s), n = s.ab || s.id.replace('ja:', '').slice(0, 6).toUpperCase(); return `<span class="plt"${a ? tint(a.c.id) : ''}>${a ? `<img class="pa" loading="lazy" src="${esc(imgUrl(byId.get(a.id), 0))}" alt="">` : ''}<b>${esc(n)}</b></span>`; };
+const logo = s => { const v = s.ja ? '' : logos[s.id], u = !v ? '' : v.endsWith('.webp') ? `logos/${v}` : `https://assets.tcgdex.net/${v.includes('/') ? 'en/' + v : `${v}/${s.p}`}/logo.webp`; return u ? `<img class="lg${/^(promo|kit)/.test(v) ? ' dk' : ''}" loading="lazy" data-s="${esc(s.id)}" src="${esc(u)}" alt="">` : plate(s); };
+addEventListener('error', e => { const i = e.target; if (i?.tagName !== 'IMG') return; if (i.classList.contains('pa')) return i.remove(); if (i.classList.contains('lg')) { const s = sets.find(s => s.id === i.dataset.s); return s ? i.outerHTML = plate(s) : i.remove(); } if (i.srcset) { i.removeAttribute('srcset'); e.stopPropagation(); return; } if (i.closest('.pic')) { const p = document.createElement('div'); p.className = 'ph'; p.textContent = i.alt; i.replaceWith(p); } }, true);
 
 const shelf = (l, foot) => `<div class="shelf">${l.map(x => `<button class="card${special(x.c)}"${tint(x.c)} data-a="card" data-c="${esc(x.c)}"${x.s ? ` data-st="${esc(x.s)}"` : ''}>${pic(x.c, 2, x.g, x.v)}<strong>${esc(nameOf(x.c))}</strong>${foot(x)}</button>`).join('')}</div>`;
 let tops = new Map();
 function best(s) { // las más especiales de una expansión, con imagen
   if (!tops.has(s.id)) { const l = cards.filter(c => c.set === s && c.f && rk(c) >= 4); const pk = c => /Trainer|Energy/.test(tyOf(c)) || /energ/i.test(c.en + c.es) ? 1 : 0; tops.set(s.id, l.sort((a, b) => pk(a) - pk(b) || rk(b) - rk(a) || (parseInt(b.num) || 0) - (parseInt(a.num) || 0)).slice(0, 12)); } return tops.get(s.id);
 }
-function setTile(s, extra = '') { return `<button class="exp" data-a="album" data-v="${esc(s.id)}"><span class="exl" data-ab="${esc(s.ab || s.es.slice(0, 3).toUpperCase())}">${logo(s)}</span><strong>${esc(s.es)}</strong><span class="dim num">${esc((extra ? [s.ab, s.d.slice(0, 4)] : [s.ab, s.n ? s.n + ' cartas' : '']).filter(Boolean).join(' · '))}</span>${extra}</button>`; }
+function setTile(s, extra = '') { return `<button class="exp" data-a="album" data-v="${esc(s.id)}"><span class="exl">${logo(s)}</span><strong>${esc(s.es)}</strong><span class="dim num">${esc((extra ? [s.ab, s.d.slice(0, 4)] : [s.ab, s.n ? s.n + ' cartas' : '']).filter(Boolean).join(' · '))}</span>${extra}</button>`; }
 function setHead(s, got, total) { // portada de una expansión
   const b = best(s), pc = total ? got / total * 100 : 0;
-  return `<section class="sethd"${b[0] ? tint(b[0].id) : ''}><button data-a="fset" data-v="">‹ Expansiones</button><div class="setid"><span class="exl" data-ab="${esc(s.ab || s.es.slice(0, 3).toUpperCase())}">${logo(s)}</span><div><h1>${esc(s.es)}</h1><p class="num">${esc([s.ab, s.d && fecha(s.d)].filter(Boolean).join(' · '))}</p></div></div><p class="num"><b>Tienes ${got} de ${total}</b>${got ? ` · ${pc < 1 ? 'menos de 1' : Math.floor(pc)}%` : ''}</p><div class="bar2"><i style="width:${got ? Math.max(1.5, pc) : 0}%"></i></div></section>${b.length > 3 ? `<h2>Las más especiales</h2>${shelf(b.map(c => ({ c: c.id, g: M.g })), x => { const c = byId.get(x.c); return `<span class="ln">${sym(c)}${esc(rarOf(c))}</span>`; })}<h2>Todas las cartas</h2>` : ''}`;
+  return `<section class="sethd"${b[0] ? tint(b[0].id) : ''}><button data-a="fset" data-v="">‹ Expansiones</button><div class="setid"><span class="exl">${logo(s)}</span><div><h1>${esc(s.es)}</h1><p class="num">${esc([s.ab, s.d && fecha(s.d)].filter(Boolean).join(' · '))}</p></div></div><p class="num"><b>Tienes ${got} de ${total}</b>${got ? ` · ${pc < 1 ? 'menos de 1' : Math.floor(pc)}%` : ''}</p><div class="bar2"><i style="width:${got ? Math.max(1.5, pc) : 0}%"></i></div></section>${b.length > 3 ? `<h2>Las más especiales</h2>${shelf(b.map(c => ({ c: c.id, g: M.g })), x => { const c = byId.get(x.c); return `<span class="ln">${sym(c)}${esc(rarOf(c))}</span>`; })}<h2>Todas las cartas</h2>` : ''}`;
 }
 const typeDots = (a, on, only) => `<div class="tys" role="group" aria-label="Tipo de carta">${Object.keys(TINT).filter(t => !only || only.has(t)).map(t => `<button data-a="${a}" data-v="${t}" class="${on === t ? 'on' : ''}" aria-pressed="${on === t}" style="--t:${TINT[t]}"><i></i>${TYPE[t]}</button>`).join('')}</div>`;
 
