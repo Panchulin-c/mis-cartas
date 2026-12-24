@@ -23,7 +23,7 @@ async function gql(query) {
 async function details(lang) {
   const out = new Map(), N = 4000;
   for (const cat of ['Pokemon', 'Trainer', 'Energy']) for (let page = 1; ; page++) {
-    const { cards } = await gql(`{ cards(filters:{category:"${cat}"},pagination:{page:${page},itemsPerPage:${N}}) @locale(lang:"${lang}") { id rarity category illustrator hp dexId types trainerType variants{normal holo reverse firstEdition} attacks{damage} } }`);
+    const { cards } = await gql(`{ cards(filters:{category:"${cat}"},pagination:{page:${page},itemsPerPage:${N}}) @locale(lang:"${lang}") { id name stage effect rarity category illustrator hp dexId types trainerType variants{normal holo reverse firstEdition} attacks{damage} } }`);
     for (const c of cards || []) if (c) out.set(decodeURIComponent(c.id), c);
     if (!cards || cards.length < N) break;
   }
@@ -127,4 +127,15 @@ const catalog = { v: 2, at: Date.now(), rars, types, sets: ids.map(id => { const
 const jp = keys.filter(k => k.startsWith('ja:')).length;
 if (rows.length - jp < 15000 || jp < 8000) throw new Error('Catálogo incompleto');
 fs.writeFileSync('docs/catalog.json', JSON.stringify(catalog));
+
+/* docs/etapas.json, para calcular manos iniciales: b = Pokémon que no son Básicos, x = cartas que se salen de la regla de su nombre, s = Partidarios, k = cartas que buscan Pokémon */
+const nrm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ''), names = f => [...new Set([...dEn.values()].filter(d => d.category === 'Trainer' && f(d)).map(d => nrm(d.name)))].sort();
+const vote = new Map(), stageOf = d => d.stage ? /^(Basic|Baby)$/.test(d.stage) && !/ (VMAX|VSTAR|V-UNION|BREAK|LEGEND)$|^M .+ EX$/i.test(d.name) : null;
+for (const [id, d] of dEn) if (cards.has(id) && d.category === 'Pokemon' && stageOf(d) != null) { const v = vote.get(nrm(d.name)) || [0, 0]; v[+stageOf(d)]++; vote.set(nrm(d.name), v); }
+const byVote = n => { const v = vote.get(n); return v ? v[1] >= v[0] : null; }, basic = n => byVote(n) ?? (/ & |[ -]ex$/i.test(n) ? !/^m /.test(n) : byVote(n.replace(/^(alolan|galarian|hisuian) | gx$/g, '')) ?? true);
+const evo = new Set(), odd = {}; for (const [id, d] of dEn) if (cards.has(id) && d.category === 'Pokemon' && !basic(nrm(d.name))) evo.add(nrm(d.name));
+for (const [id, d] of dEn) if (cards.has(id) && d.category === 'Pokemon' && stageOf(d) != null && stageOf(d) === evo.has(nrm(d.name))) odd[id] = +stageOf(d);
+const SEEK = /(search your deck for|look at the (?:top|bottom) \d+ cards of your deck)(?:(?!attach|evolves? from)[^.])*?(\. you may reveal (?:(?!attach)[^.])*?)?pok[eé]mon(?! tool|'s)/i;
+const stages = { b: [...evo].sort(), x: odd, s: names(d => d.trainerType === 'Supporter'), k: names(d => SEEK.test(d.effect || '')) };
+if (stages.b.length > 500 && stages.s.length > 200) fs.writeFileSync('docs/etapas.json', JSON.stringify(stages)); console.log(`Etapas: ${stages.b.length} no básicos, ${Object.keys(odd).length} excepciones, ${stages.s.length} Partidarios, ${stages.k.length} buscan Pokémon`);
 console.log(`${rows.length - jp} occidentales, ${jp} japonesas, ${twin.size} enlazadas, ${ids.length} sets, detalle ${dEn.size}/${dJa.size}`);

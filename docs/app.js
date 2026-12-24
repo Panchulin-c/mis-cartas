@@ -223,6 +223,7 @@ async function loadCatalog() {
   getJson('pre.json').then(x => { if (x) { pre = x; kvSet('pre', x); softRender(); } }).catch(() => {});
   getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
   getJson('precios.json').then(x => { if (x?.s) { bulk = x; kvSet('bulk', x); softRender(); } }).catch(() => {});
+  getJson('etapas.json').then(x => { if (x?.b) { useEtapas(x); kvSet('etapas', x); } }).catch(() => {});
   getJson('logos.json').then(x => { if (x) { logos = x; kvSet('logos', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
@@ -1088,14 +1089,6 @@ function drawDeck() {
 ${deckLines(r, s)}</div>${deckHelp(r, s)}
   ${s.n >= 7 ? `<div class="two"><button data-a="hand">Probar mano</button><button data-a="copydeck">Copiar lista</button><button data-a="show3" data-v="deck">Ver en 3D</button>${s.miss ? '<button data-a="wishdeck">Anotar lo que falta en Busco</button>' : ''}</div>` : ''}<button class="pri" data-a="savedeck">${md ? 'Agregar a mis mazos' : 'Guardar mazo'}</button>${cur.isNew ? '' : '<button class="loss" data-a="del">Eliminar mazo</button>'}`);
 }
-function drawHand() { // reparte como en una partida: 7 cartas, 6 de premio y el resto en el mazo
-  const h = cur.h, N = h.all.length, odds = q => { let p = 1; for (let i = 0; i < 7; i++) p *= Math.max(0, N - q - i) / (N - i); return Math.round((1 - p) * 100); };
-  sheet(`${head('Probar mano')}<p>${h.n > 7 ? `Mano de 7 y ${h.n - 7} ${h.n === 8 ? 'robada' : 'robadas'}.` : 'Tu mano inicial.'} <span class="dim">Quedan ${Math.max(0, N - 6 - h.n)} en el mazo y 6 de premio.</span></p>
-  <div class="hand">${h.all.slice(0, h.n).map((l, i) => `<div style="--i:${h.anim ? i : 0}" class="${h.anim || i === h.n - 1 ? 'in' : ''}">${l.c ? pic(l.c) : `<div class="pic"><div class="ph">${esc(l.n)}</div></div>`}</div>`).join('')}</div>
-  <div class="two"><button class="pri" data-a="deal">Otra mano</button><button data-a="draw"${h.n >= N - 6 ? ' disabled' : ''}>Robar una</button><button data-a="backdeck">Volver al mazo</button></div>
-  <div class="side"><h3><span>Chance de verla en las 7 primeras</span></h3>${[...cur.r.lines].sort((a, b) => b.q - a.q).map(l => `<div class="odd"><span>${l.q} ${esc(l.c ? nameOf(l.c) : l.n)}</span><b class="num">${odds(l.q)}%</b><span class="bar2"><i style="width:${odds(l.q)}%"></i></span></div>`).join('')}</div>`);
-}
-function deal() { const a = cur.r.lines.flatMap(l => Array(l.q).fill(l)); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } cur.h = { all: a, n: 7, anim: true }; drawHand(); cur.h.anim = false; }
 /* "4 Charizard ex OBF 125", "4 Charizard ex 125/197" o "4 Charizard ex" */
 const ENERGY = { g: 'grass', r: 'fire', w: 'water', l: 'lightning', p: 'psychic', f: 'fighting', d: 'darkness', m: 'metal' };
 function parseList(txt) {
@@ -1142,7 +1135,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=32');
+    scan.w = new Worker('escaner.js?v=33');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1362,9 +1355,8 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
-  hand: () => { pull(); deal(); }, deal: () => deal(), draw: () => { cur.h.n++; drawHand(); }, backdeck: () => { cur.h = null; drawDeck(); $('#sheet').scrollTop = 0; },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
   close, settings: openSettings,
@@ -1536,7 +1528,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   if (guest) return bootGuest();
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; bulk = await kvGet('bulk') || bulk; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
+  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; bulk = await kvGet('bulk') || bulk; useEtapas(await kvGet('etapas')); liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();
