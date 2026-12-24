@@ -185,7 +185,7 @@ async function loadPrices(maxAge = 6 * HOUR) {
 function holdings() { const l = []; for (const [c, o] of stock()) for (const s in o.st) { const [v, g] = s.split('|'); const p = price(c, v, g); l.push({ c, s, g, q: o.st[s], p, odd: oddOf(c, v, g, p) }); } return l; }
 const worth = l => l.reduce((s, i) => s + (i.odd ? 0 : i.p || 0) * i.q, 0), units = l => l.reduce((s, i) => s + i.q, 0);
 function snap() { // un registro por día; se corrige si cambió la cantidad de cartas o pasaron 6 horas
-  daily();
+  daily(); repAuto();
   if (!prices.fx || prices.busy || !cards.length) return; const l = holdings(); if (!l.length || l.filter(i => i.p == null).length > l.length * .2) return;
   const id = 'val:' + today(), old = recs.get(id), val = Math.round(convert(worth(l), conf().cur, 'USD') * 100) / 100, n = units(l);
   if (!(val > 0) || (old && (old.val === val || (old.n === n && Date.now() - old.t < 6 * HOUR)))) return;
@@ -453,7 +453,7 @@ function saveCost(t) { // guarda sin redibujar, para pasar rápido a la siguient
 /* ---------- cartas en venta e imagen para compartir ---------- */
 const offId = (c, st) => `offer:${c}#${st}`, offers = () => all('offer').map(r => ({ r, n: Math.min(r.q, Math.max(0, have(r.c, r.st))), p: r.val == null ? null : convert(r.val, r.cur) })).filter(o => o.n > 0 && byId.has(o.r.c)).sort((a, b) => (b.p || 0) - (a.p || 0) || nameOf(a.r.c).localeCompare(nameOf(b.r.c)));
 const nice = x => x == null ? null : cur1() === 'CLP' ? Math.max(100, Math.round(x / 100) * 100) : Math.round(x * 100) / 100, stPrice = (c, st) => { const [v, g] = st.split('|'); return price(c, v, g); };
-const offRec = (c, st, q) => ({ id: offId(c, st), type: 'offer', c, st, q, val: nice(stPrice(c, st)), cur: cur1() });
+const offRec = (c, st, q) => ({ id: offId(c, st), type: 'offer', c, st, q, val: nice(stPrice(c, st)), cur: cur1(), ...offMk(c, st) });
 let osel = false, oq = '', ofmt = ls.get('ofmt') || 'post', opics = [];
 function pickOffer() {
   const on = new Set(offers().map(o => o.r.id)), l = holdings().filter(i => i.q > 0 && byId.has(i.c) && (!oq || norm(`${nameOf(i.c)} ${byId.get(i.c).en} ${code(byId.get(i.c))}`).includes(norm(oq.trim())))).sort((a, b) => (b.p || 0) - (a.p || 0));
@@ -466,7 +466,7 @@ function offerHtml() {
   if (!O.length) return empty('Elige las cartas que quieres vender, pon tu precio y envía un enlace o una imagen por WhatsApp o Instagram.', `<div class="two"><button class="pri" data-a="osel">Elegir cartas</button>${dup}</div>`) + tipsHtml();
   const n = O.reduce((s, o) => s + o.n, 0);
   return `<div class="sum"><h1 class="num">${money(O.reduce((s, o) => s + (o.p || 0) * o.n, 0))}</h1><p>${n} ${n === 1 ? 'carta' : 'cartas'} en venta<br><span class="dim num">A precio de mercado ${money(O.filter(o => o.p != null).reduce((s, o) => s + (stPrice(o.r.c, o.r.st) || 0) * o.n, 0))}</span></p></div>
-  <button class="pri big1" data-a="shoffer">${ico('send')}Compartir mi lista</button>${tipsHtml()}
+  <button class="pri big1" data-a="shoffer">${ico('send')}Compartir mi lista</button>${repBar()}${tipsHtml()}
   <section><div class="tools"><button data-a="osel">Elegir cartas</button>${dup}<select id="oadj" aria-label="Cambiar todos los precios"><option value="">Cambiar precios</option>${[['1', 'Precio de hoy'], ['.9', 'Hoy menos 10%'], ['.8', 'Hoy menos 20%'], ['1.1', 'Hoy más 10%']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
   ${O.slice(0, limit).map(({ r, n, p }) => `<div class="ofr"><div class="row">${pic(r.c, 0, r.st.split('|')[1], r.st.split('|')[0])}<button class="t" data-a="card" data-c="${esc(r.c)}" data-st="${esc(r.st)}">${esc(nameOf(r.c))}<small class="num">${esc(stName(r.c, r.st))} · vale ${money(stPrice(r.c, r.st))}</small></button><input class="gc" data-offer="${esc(r.id)}" type="number" inputmode="decimal" min="0" step="any" enterkeyhint="next" value="${p == null ? '' : nice(p)}" placeholder="A convenir" aria-label="Precio de ${esc(nameOf(r.c))} en ${esc(cur1())}"></div><div class="ofa">${have(r.c, r.st) > 1 ? stepper('oqty', n, `data-id="${esc(r.id)}"`) : ''}<button data-a="ficha" data-c="${esc(r.c)}" data-st="${esc(r.st)}">Ficha</button><button data-a="osold" data-id="${esc(r.id)}">Se vendió</button><button data-a="ooff" data-id="${esc(r.id)}">Quitar</button></div></div>`).join('')}${O.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}</section>`;
 }
@@ -506,7 +506,7 @@ const OFFER = {
   oshare: async () => { try { await navigator.share({ files: cur.files }); } catch (e) { if (e.name !== 'AbortError') toast('No se pudo compartir. Prueba con Descargar.'); } },
   osave: () => cur.files.forEach((f, i) => setTimeout(() => download(f.name, f.type, f), i * 300)),
 };
-function saveOffer(t) { const r = recs.get(t.dataset.offer); if (!r) return; const val = t.value === '' || !(+t.value >= 0) ? null : +t.value; store({ ...r, val, cur: cur1(), t: Math.max(Date.now(), (r.t || 0) + 1), dirty: 1 }); t.classList.add('ok'); clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
+function saveOffer(t) { const r = recs.get(t.dataset.offer); if (!r) return; const val = t.value === '' || !(+t.value >= 0) ? null : +t.value; store({ ...r, val, cur: cur1(), ...offMk(r.c, r.st), t: Math.max(Date.now(), (r.t || 0) + 1), dirty: 1 }); t.classList.add('ok'); clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
 function dupOffers(keep) { // ofrece lo que sobra de cada carta
   const by = new Map(), on = new Set(offers().map(o => o.r.id)), add = []; for (const i of holdings()) (by.get(i.c) || by.set(i.c, []).get(i.c)).push(i);
   for (const [c, l] of by) { let left = l.reduce((s, i) => s + i.q, 0) - keep; if (!byId.has(c)) continue; for (const i of l.sort((a, b) => (a.p || 0) - (b.p || 0))) { const n = Math.min(left, i.q - lentQ(c, i.s)); if (n <= 0) continue; left -= n; if (!on.has(offId(c, i.s))) add.push(offRec(c, i.s, n)); } }
@@ -1141,7 +1141,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=45');
+    scan.w = new Worker('escaner.js?v=46');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1361,7 +1361,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1488,7 +1488,7 @@ document.addEventListener('change', e => {
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
   if (id === 'dumin') { const k = (+v - du.min) * 6e4; du.min = +v; if (du.end) du.end += k; else du.left += k; du.rang = left() <= 0; saveDu(); tickDu(); }
   if (id === 'odup' && v) dupOffers(+v); if (id === 'ofmt') { ofmt = v; ls.set('ofmt', v); }
-  if (id === 'oadj' && v) putAll(offers().map(({ r }) => ({ ...r, val: nice(stPrice(r.c, r.st) == null ? null : stPrice(r.c, r.st) * v), cur: cur1() })), 'Precios cambiados');
+  if (id === 'oadj' && v) putAll(offers().map(({ r }) => ({ ...r, val: nice(stPrice(r.c, r.st) == null ? null : stPrice(r.c, r.st) * v), cur: cur1(), ...offMk(r.c, r.st) })), 'Precios cambiados');
   if (e.target.dataset.offer) saveOffer(e.target); if (e.target.dataset.cost) saveCost(e.target); if (id === 'gsort') { gsort = v; render(); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }

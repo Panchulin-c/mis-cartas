@@ -57,5 +57,5 @@ const FICHA = {
 };
 document.addEventListener('input', e => { const t = e.target; if (cur?.k !== 'ficha') return; if (t.id === 'fival') { cur.val = t.value === '' || !(+t.value >= 0) ? null : +t.value; fiSoon(); } if (t.id === 'ficon') { ls.set('ocon', t.value.trim()); fiSoon(); } });
 document.addEventListener('change', async e => { const t = e.target; if (cur?.k !== 'ficha') return; const o = cur;
-  if (t.id === 'ficd') { o.kd = t.value; fiMake(); } if (t.id === 'fival') { const r = recs.get(offId(o.c, o.st)); if (r && !r.del) putAll([{ ...r, val: o.val, cur: cur1() }]); }
+  if (t.id === 'ficd') { o.kd = t.value; fiMake(); } if (t.id === 'fival') { const r = recs.get(offId(o.c, o.st)); if (r && !r.del) putAll([{ ...r, val: o.val, cur: cur1(), ...offMk(r.c, r.st) }]); }
   if (t.id === 'fifile' && t.files[0]) try { const b = await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }); if (cur === o) { o.own = b; drawFicha(); } } catch { toast('No pude abrir esa foto. Prueba con otra.'); } });
