@@ -102,6 +102,18 @@ let names = {}; const rootOf = i => names[i.split('|')[0]] || i; // misma carta 
 function fit(c) { // ajusta las esquinas a la postura que encontró el reconocedor
   const g = homo(c.q); return [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([u, v]) => { const [x, y] = warp(c.h, u, v); return warp(g, (x - IW / 2) / GW, (y - IH / 2) / GH).slice(0, 2); });
 }
+function frames(s, sizes, busy) { // busca marcos del porte de una carta en cualquier ángulo, aunque el fondo esté recargado: mide cuánto borde hay justo en sus cuatro lados
+  const { w, h, o } = s, n = w * h, A = 36, gx = new Float32Array(n), gy = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; let b = 0; for (let c = 0; c < 3; c++) { const a = o[(i + 1) * 3 + c] - o[(i - 1) * 3 + c], d = o[(i + w) * 3 + c] - o[(i - w) * 3 + c], g = a * a + d * d; if (g > b) { b = g; gx[i] = a; gy[i] = d; } } }
+  const E = Array.from({ length: A }, (_, k) => { const t = k * Math.PI / A, c = Math.cos(t), d = Math.sin(t), e = new Uint8Array(n), m = new Uint8Array(n); for (let i = 0; i < n; i++) e[i] = Math.min(100, Math.abs(gx[i] * c + gy[i] * d) * 2.6); for (let i = w + 1; i < n - w - 1; i++) m[i] = Math.max(e[i], e[i - 1], e[i + 1], e[i - w], e[i + w]); return m; });
+  const L = [], K = 9, at = (cx, cy, k, W2, H2) => { // lados: arriba y abajo miran a lo alto, los otros a lo ancho
+    const t = k * Math.PI / A, c = Math.cos(t), d = Math.sin(t), eu = E[k % A], ev = E[(k + A / 2) % A]; let sum = 0, low = 1e9;
+    for (let q = 0; q < 4; q++) { let v = 0; for (let j = 0; j < K; j++) { const f = (j / (K - 1) - .5) * 1.64, u = q < 2 ? (q ? W2 : -W2) : f * W2, z = q < 2 ? f * H2 : (q === 2 ? -H2 : H2), x = cx + u * c - z * d | 0, y = cy + u * d + z * c | 0; if (x >= 0 && y >= 0 && x < w && y < h) v += (q < 2 ? eu : ev)[y * w + x]; } sum += v; if (v < low) low = v; }
+    return (sum / 4 + low) / K / 2; };
+  for (const z of sizes) { const W2 = z * Math.sqrt(63 / 88) / 2, H2 = z * Math.sqrt(88 / 63) / 2, st = Math.max(2, z * .035); for (let k = 0; k < A; k++) for (let y = W2; y < h - W2; y += st) for (let x = W2; x < w - W2; x += st) { if (busy(x, y)) continue; const v = at(x, y, k, W2, H2); if (v > 38) L.push([v, x, y, k, W2, H2]); } }
+  L.sort((a, b) => b[0] - a[0]); const out = []; for (const m of L) { if (out.length > 45) break; if (out.some(q => Math.hypot(q[1] - m[1], q[2] - m[2]) < m[4] * .3 && Math.min((q[3] - m[3] + A) % A, (m[3] - q[3] + A) % A) < 3 && Math.abs(q[4] / m[4] - 1) < .12)) continue; out.push(m); }
+  return out.map(([v, x, y, k, W2, H2]) => { const t = k * Math.PI / A, c = Math.cos(t), d = Math.sin(t); return upright([[-W2, -H2], [W2, -H2], [W2, H2], [-W2, H2]].map(([a, b]) => [(x + a * c - b * d) / s.k, (y + a * d + b * c) / s.k])).q; });
+}
 function inOrder(l) { // como se lee: por filas, de izquierda a derecha
   const o = [], r = l.map(c => ({ c, m: mid(c.q), t: Math.sqrt(area4(c.q)) })).sort((a, b) => a.m[1] - b.m[1]); while (r.length) { const f = r[0], row = r.filter(x => x.m[1] - f.m[1] < f.t * .55); o.push(...row.sort((a, b) => a.m[0] - b.m[0])); for (const x of row) r.splice(r.indexOf(x), 1); } return o.map(x => x.c);
 }
@@ -135,9 +147,15 @@ function several(im, tell = () => {}) {
     }
   } };
   near(8000, [1.04, 1.13], NEAR);
+  // marcos sueltos: fondos con dibujo y cartas giradas
+  if (spent() < 8000) {
+    const z0 = got.length ? size() * s.k : 0, m = Math.min(s.w, s.h), sizes = z0 ? [.93, 1, 1.07].map(x => x * z0) : [.24, .28, .33, .39, .46, .54, .63, .73].map(x => x * m), Q = got.map(g => g.q.map(p => p.map(x => x * s.k)));
+    for (const q of frames(s, sizes, (x, y) => Q.some(o => inside(o, [x, y])))) { if (spent() > 9500) break; if (clash(q) || out(q)) continue; const r = read(im, q); if (good(r, true)) take(r); }
+    if (got.length > Q.length) near(10000, [1.04, 1.13], NEAR);
+  }
   // varias cartas pegadas
   for (const x of shapes.sort((a, b) => b.z - a.z)) {
-    if (spent() > 9000) break; if (got.some(g => area4(g.q) > x.z * x.z * .7 && inside(x.q, mid(g.q)))) continue; const L = []; // x.r: alto dividido por ancho
+    if (spent() > 11500) break; if (got.some(g => area4(g.q) > x.z * x.z * .7 && inside(x.q, mid(g.q)))) continue; const L = []; // x.r: alto dividido por ancho
     for (let r = 1; r <= 5; r++) for (let c = 1; c <= 5; c++) if (r * c > 1) { const v = x.r * c / r, e = v > 1 ? v : 1 / v; if (e > 1.22 && e < 1.62 && (!got.length || Math.abs(Math.sqrt(x.z * x.z / r / c) / size() - 1) < .2)) L.push([r, c, Math.abs(e - 1.4)]); }
     for (const [r, c] of L.sort((a, b) => a[2] - b[2]).slice(0, 5)) {
       const cells = []; for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) cells.push(sub(x.q, r, c, i, j)); let hit = 0, tried = 0;
@@ -147,16 +165,16 @@ function several(im, tell = () => {}) {
   }
   // con dos cartas seguidas ya se sabe la separación exacta entre filas y columnas
   const frame = (g, p) => { const h = homo(g.q), c = mid(g.q), a = [h[0], h[3]], b = [h[1], h[4]], d = a[0] * b[1] - a[1] * b[0], x = p[0] - c[0], y = p[1] - c[1]; return [(x * b[1] - y * b[0]) / d, (a[0] * y - a[1] * x) / d]; }, med = l => l.sort((x, y) => x - y)[l.length >> 1];
-  for (let turn = 0; turn < 3 && got.length > 1 && spent() < 10000; turn++) {
+  for (let turn = 0; turn < 3 && got.length > 1 && spent() < 12500; turn++) {
     const H = [], V = [], n0 = got.length; for (const g of got) for (const o of got) if (o !== g) { const [u, v] = frame(g, mid(o.q)); if (u > .9 && u < 1.5 && Math.abs(v) < .2) H.push([u, v]); if (v > .9 && v < 1.4 && Math.abs(u) < .25) V.push([u, v]); }
     const su = H.length ? [med(H.map(x => x[0])), med(H.map(x => x[1]))] : null, sv = V.length ? [med(V.map(x => x[0])), med(V.map(x => x[1]))] : null, tried = [];
     for (const g of got.slice()) for (const [st, k] of [[su, 1], [su, -1], [sv, 1], [sv, -1]]) {
-      if (!st || spent() > 10000) continue; const h = homo(g.q), q = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([a, b]) => warp(h, a + st[0] * k, b + st[1] * k).slice(0, 2)), c = mid(q); if (out(q) || got.some(o => inside(o.q, c)) || tried.some(d => dist(d, c) < size() * .02)) continue; tried.push(c);
+      if (!st || spent() > 12500) continue; const h = homo(g.q), q = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([a, b]) => warp(h, a + st[0] * k, b + st[1] * k).slice(0, 2)), c = mid(q); if (out(q) || got.some(o => inside(o.q, c)) || tried.some(d => dist(d, c) < size() * .02)) continue; tried.push(c);
       const r = read(im, q, false); if (good(r, true)) take(r);
     }
     if (got.length === n0) break;
   }
-  near(11000, [.99, 1.05, 1.11], LITE);
+  near(13000, [.99, 1.05, 1.11], LITE);
   if (got.length > 2) { const m = size(); for (let i = got.length; i--;) if (got[i].s < .8 && Math.abs(Math.sqrt(area4(got[i].q)) / m - 1) > .2) got.splice(i, 1); } // en una toma todas miden casi lo mismo
   // formas de carta que no se reconocieron: se muestran para elegirlas a mano
   const z = size(), left = []; for (const x of doubt.sort((a, b) => (b.read?.s || 0) - (a.read?.s || 0) || b.v - a.v)) { if (x.v < 2 || clash(x.q) || clash(x.q, left) || (z ? Math.abs(x.z / z - 1) > .22 : !x.read) || !okShape(x.r)) continue; const r = x.read || read(im, x.q); left.push(r ? { ...r, sure: false } : { q: x.q, top: [], sure: false, s: 0 }); }

@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <header>
@@ -26,7 +26,8 @@
   <div id="sug" hidden></div>
 </header>
 <main id="main"></main>
-<nav id="nav">
+<nav id="nav" aria-label="Secciones">
+  <button data-a="tab" data-v="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg>Inicio</button>
   <button data-a="tab" data-v="cards"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M18 7l2 .6-3 13L8 18.6"/></svg>Cartas</button>
   <button data-a="tab" data-v="find"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>Buscar</button>
   <button data-a="tab" data-v="movs"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Ventas</button>
@@ -40,8 +41,9 @@
 <dialog id="duel" aria-label="Modo partida"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="qrcode.js"></script>
-<script src="buscador.js?v=23"></script>
-<script src="tresd.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="portada.js?v=24"></script>
+<script src="buscador.js?v=24"></script>
+<script src="tresd.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
