@@ -414,3 +414,4 @@ select{appearance:none;-webkit-appearance:none;padding-right:34px;background-ima
 .gdb{position:sticky;bottom:0;z-index:3;margin:12px -4px 0;padding:10px 4px calc(12px + env(safe-area-inset-bottom));background:var(--bg)}.gdb .pri{width:100%;margin:0}
 @media(max-width:599px){.gdf{flex-basis:92px}.gdx{padding:10px}.gdp{grid-template-columns:repeat(var(--k),36px)}}
 #sheet:has(.gdb) #toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+@media(min-width:800px){#sheet:has(.gdb) #toast{bottom:calc(4dvh + 92px)}}
