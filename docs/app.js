@@ -250,7 +250,7 @@ function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar
     for (const w of words) {
       if (c.num === w.replace(/^0+(?=.)/, '')) score += 6;
       else if (c.nm.startsWith(w) || c.nm.includes('|' + w)) score += 4;
-      else if (c.hay.includes(' ' + w)) score += 1;
+      else if (c.hay.includes(' ' + w)) score += w === c.set.ab.toLowerCase() || w === c.set.id.replace('ja:', '').toLowerCase() ? 1.5 : 1;
       else if ((w.length > 2 || /[^ -~]/.test(w)) && c.nm.includes(w)) score += .5;
       else if (w === 'liga' && liga[c.id]) score += 1;
       else if (w === 'prerelease' && isPre(c)) score += 1;
@@ -1138,7 +1138,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=30');
+    scan.w = new Worker('escaner.js?v=31');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }

@@ -9,6 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node catalogo.mjs
+      - run: node japon.mjs || true
       - run: node liga.mjs || true
       - run: node meta.mjs || true
       - run: node calendario.mjs || true
