@@ -5,6 +5,7 @@
               deck {name, lines:[{c,q}|{n,q}]}   game {deck, opp, res: W|L|T, first, date, note, tour, rd}  tour y rd: torneo y ronda
               tour {name, kind, date, hour, plan, url, place, deck | dname, pos, n, w,l,t_, pts, fee, prize, cur, note}  torneo; w,l,t_ (empates; t es la hora del registro) solo si no se anotaron rondas; plan: agendado antes de jugarlo; id 'ev:<id>' si viene de docs/calendario.json
               mp   {val, cur}  mi precio para una carta, versión e idioma
+              cost {val, cur}  cuánto me costó cada copia que no entró por una compra (id cost:carta|versión|idioma)
               val  {val, n, cur}  cuánto valía la colección ese día   wish {c, max, cur}  carta que busco y hasta cuánto pagaría
               binder {name, cols, rows, pages, set, color}  carpeta     slot {b, i, c,v,g,k}  carta en el bolsillo i de la carpeta b
               box {name}  caja de challa   loc {b, c,v,g,k, q}  cartas en esa caja. Lo que no está en ningún lado queda en la caja principal
@@ -382,6 +383,55 @@ function lazyPrices() { // precios de lo que se ve, sin saturar la fuente
 }
 function showRes(quiet) { const e = $('#res'); if (!e) return; const y = $('.strip')?.scrollLeft; e.innerHTML = resHtml(); if (y) $('.strip') && ($('.strip').scrollLeft = y); if (!quiet) lazyPrices(); }
 const g = { deck: ls.get('gdeck') || '', opp: '', first: null };
+/* ---------- ganancia por carta ---------- */
+// Costo promedio por carta, versión e idioma. Una compra o venta de varias cartas se reparte según su precio de mercado al guardarla (l.u).
+// En un cambio, lo recibido hereda lo que costó lo entregado, más o menos el dinero. Sin costo conocido no se inventa ganancia.
+const costId = k => 'cost:' + k, cur1 = () => conf().cur;
+function shares(l) { const w = l.map(x => l.every(y => y.u > 0) ? x.u : lp(x) || 0), ok = w.filter(x => x > 0), avg = ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : 1, z = l.map((x, i) => (w[i] || avg) * x.q), t = z.reduce((a, b) => a + b, 0) || 1; return z.map(x => x / t); }
+function ledger() {
+  const m = new Map(), by = new Map(), at = l => { const k = `${l.c}|${l.v || ''}|${lg(l)}`; return m.get(k) || m.set(k, { k, c: l.c, v: l.v || '', g: lg(l), q: 0, cost: 0, u: 0, sold: 0, su: 0, rev: 0, gain: 0 }).get(k); };
+  const enter = (l, unit) => { const o = at(l), w = recs.get(costId(o.k)); if (unit == null && w && !w.del) unit = convert(w.val, w.cur); if (unit == null) o.u += l.q; else { o.q += l.q; o.cost += unit * l.q; } };
+  const leave = l => { const o = at(l), n = Math.min(l.q, o.q), c = n ? o.cost / o.q * n : 0; o.q -= n; o.cost = o.q ? o.cost - c : 0; o.u = Math.max(0, o.u - (l.q - n)); return { o, n, c }; }; // primero salen las que tienen costo conocido
+  const ord = { add: 0, buy: 0, trade: 1, sale: 2 };
+  for (const r of all('mov').sort((a, b) => a.date.localeCompare(b.date) || ord[a.kind] - ord[b.kind] || a.id.localeCompare(b.id))) {
+    const I = r.in || [], O = r.out || [], cash = signed(r);
+    if (r.kind === 'buy') { const w = shares(I); I.forEach((l, i) => enter(l, -cash * w[i] / l.q)); continue; }
+    const out = O.map(leave), full = out.every((x, i) => x.n === O[i].q);
+    if (r.kind === 'sale') { const w = shares(O); let g = 0, any = false; out.forEach(({ o, n, c }, i) => { const rev = cash * w[i], p = n / O[i].q; o.sold += O[i].q; o.su += O[i].q - n; o.rev += rev; if (n) { any = true; o.gain += rev * p - c; g += rev * p - c; } }); if (any && full) by.set(r.id, g); }
+    else if (r.kind === 'trade') { const c = out.reduce((a, x) => a + x.c, 0) - cash, w = shares(I), extra = full && O.length ? Math.max(0, -c) : 0; if (extra) shares(O).forEach((x, i) => { out[i].o.gain += extra * x; }); I.forEach((l, i) => enter(l, full && O.length || !O.length ? Math.max(0, c) * w[i] / l.q : null)); }
+    else I.forEach(l => enter(l, null));
+  }
+  for (const o of m.values()) { o.p = price(o.c, o.v, o.g); o.unit = o.q ? o.cost / o.q : null; o.pend = o.q && o.p != null ? o.p * o.q - o.cost : null; o.all = o.gain + (o.pend || 0); o.known = o.q > 0 || o.sold > o.su || o.gain > 0; }
+  return { l: [...m.values()], by };
+}
+const plusM = x => Math.abs(x) < .005 ? money(0) : (x > 0 ? '+' : '') + money(x), tone = x => x > .005 ? 'win' : x < -.005 ? 'loss' : '', stKey = o => { const st = Object.keys(stock().get(o.c)?.st || {}); return st.find(k => k.startsWith(`${o.v}|${o.g}|`)) || `${o.v}|${o.g}|`; };
+let msub = 'hist', gsort = 'up', gask = false;
+const holdName = o => [LS[o.g] || 'Sin idioma', vName(o.c, o.v)].join(' · ');
+function gainHtml() {
+  const L = ledger().l.filter(o => byId.has(o.c)), K = L.filter(o => o.known), ask = L.filter(o => o.u > 0 || o.su > 0).sort((a, b) => (b.p || 0) * (b.u + b.su) - (a.p || 0) * (a.u + a.su)), real = K.reduce((s, o) => s + o.gain, 0), pend = K.reduce((s, o) => s + (o.pend || 0), 0), tot = real + pend;
+  const pct = o => o.unit > 0 && o.p != null ? (o.p / o.unit - 1) * 100 : null, by = { up: (a, b) => b.all - a.all, down: (a, b) => a.all - b.all, pct: (a, b) => (pct(b) ?? -1e9) - (pct(a) ?? -1e9), sold: (a, b) => b.gain - a.gain }, list = K.filter(o => gsort !== 'sold' || o.sold > o.su || o.gain).sort(by[gsort]);
+  const askH = ask.length ? `<div class="log gask"><h2>${ask.length === 1 ? 'Falta lo que pagaste por 1 carta' : `Falta lo que pagaste por ${ask.length} cartas`}</h2><p class="dim">Pon cuánto te costó cada copia. Si te salió en un sobre, puedes poner 0.</p>${gask ? `${ask.slice(0, limit).map(o => `<div class="row">${pic(o.c, 0, o.g, o.v)}<div class="t">${esc(nameOf(o.c))}<small>${esc(holdName(o))} · ${o.u ? `tienes ${o.u} · vale ${money(o.p)}` : `vendiste ${o.su}`}</small></div><input class="gc" data-cost="${esc(o.k)}" type="number" inputmode="decimal" min="0" step="any" enterkeyhint="next" placeholder="${esc(cur1())} c/u" aria-label="Cuánto pagaste por cada ${esc(nameOf(o.c))}"></div>`).join('')}${ask.length > limit ? '<button data-a="more">Mostrar más</button>' : ''}<button class="pri" data-a="gask">Listo</button>` : '<div class="two"><button class="pri" data-a="gask">Anotar costos</button><button data-a="gtoday">Usar precio de hoy</button></div>'}</div>` : '';
+  if (!K.length) return askH || empty('Cuando agregues o compres cartas, aquí verás cuánto vas ganando con cada una.');
+  return `<div class="sum"><h1 class="num ${tone(tot)}">${plusM(tot)}</h1><p>${tot < 0 ? 'pérdida' : 'ganancia'} total<br><span class="dim num">Ya vendido ${plusM(real)} · Con lo que tienes ${plusM(pend)}</span></p></div>${askH}
+  <div class="ofh"><h2>Por carta</h2><select id="gsort" aria-label="Ordenar">${opts({ up: 'Más ganancia', down: 'Más pérdida', pct: 'Más subió (%)', sold: 'Ya vendidas' }, gsort)}</select></div>
+  ${list.slice(0, limit).map(o => { const sold = o.sold - o.su, x = gsort === 'sold' ? o.gain : o.all, pc = gsort !== 'sold' && pct(o); return `<div class="row">${pic(o.c, 0, o.g, o.v)}<button class="t" data-a="card" data-c="${esc(o.c)}" data-st="${esc(stKey(o))}">${esc(nameOf(o.c))}<small class="num">${esc(holdName(o))}${o.q ? `<br>${o.q} × pagaste ${money(o.unit)}, vale ${money(o.p)}` : ''}${sold ? `<br>Vendiste ${sold}, ${o.gain < 0 ? 'perdiste' : 'ganaste'} ${money(Math.abs(o.gain))}` : o.gain ? `<br>Ganaste ${money(o.gain)} en un cambio` : ''}</small></button><b class="num gx ${tone(x)}">${plusM(x)}${typeof pc === 'number' ? `<small>${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(Math.round(pc)).toLocaleString('es-CL')}%</small>` : ''}</b></div>`; }).join('') || '<p class="dim">Todavía no vendes cartas con costo anotado.</p>'}${list.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}
+  <p class="dim" style="margin-top:12px">Si compraste o vendiste varias cartas juntas, el monto se reparte según el precio de cada una. En los cambios, lo que recibes hereda lo que te costó lo que entregaste.</p>`;
+}
+function gainBox(c, v, g) { // en la ficha de la carta
+  const k = `${c}|${v || ''}|${g || ''}`, o = ledger().l.find(x => x.k === k); if (!o || !(o.known || o.u || o.su)) return ''; const w = recs.get(costId(k)), has = w && !w.del, sold = o.sold - o.su;
+  return `<div class="side"><h3><span>Mi ganancia</span>${o.known ? `<span class="num ${tone(o.all)}">${plusM(o.all)}</span>` : ''}</h3>${o.known ? `<dl style="margin:0 0 10px">${o.q ? `<dt>Pagaste</dt><dd class="num">${money(o.unit)} cada una</dd><dt>Vale hoy</dt><dd class="num">${money(o.p)}</dd>${o.pend != null ? `<dt>Si vendes ${o.q === 1 ? 'la tuya' : `las ${o.q}`}</dt><dd class="num ${tone(o.pend)}">${plusM(o.pend)}</dd>` : ''}` : ''}${sold ? `<dt>Ya vendiste ${sold}</dt><dd class="num ${tone(o.gain)}">${plusM(o.gain)}</dd>` : o.gain ? `<dt>En un cambio</dt><dd class="num win">${plusM(o.gain)}</dd>` : ''}</dl>` : ''}
+  ${o.u || o.su || has ? `<div class="two"><label>Me costó c/u (${esc(cur1())})<input id="gcost" type="number" inputmode="decimal" min="0" step="any" value="${has ? Math.round(convert(w.val, w.cur) * 100) / 100 : ''}" placeholder="0 si salió en un sobre"></label><button data-a="savecost" data-id="${esc(k)}" style="align-self:end">Guardar costo</button></div>` : ''}</div>`;
+}
+const costRec = (k, val) => ({ id: costId(k), type: 'cost', val, cur: cur1() });
+const GAIN = {
+  msub: e => { msub = e.v; gask = false; limit = 120; render(); scrollTo(0, 0); }, gask: () => { gask = !gask; render(); if (gask) $('.gc')?.focus({ preventScroll: true }); },
+  gtoday: () => { const l = ledger().l.filter(o => byId.has(o.c) && o.u > 0 && o.p != null); if (!l.length) return toast('Esas cartas no tienen precio todavía'); putAll(l.map(o => costRec(o.k, o.p)), l.length === 1 ? 'Costo anotado en 1 carta' : `Costo anotado en ${l.length} cartas`); },
+  savecost: e => { const x = $('#gcost').value, old = recs.get(costId(e.id)); if (x === '' || !(+x >= 0)) { if (old && !old.del) put({ ...old, del: 1 }, 'Costo borrado'); } else put(costRec(e.id, +x), 'Costo guardado'); document.activeElement?.blur(); drawCard(); },
+};
+function saveCost(t) { // guarda sin redibujar, para pasar rápido a la siguiente
+  const k = t.dataset.cost, old = recs.get(costId(k)), bad = t.value === '' || !(+t.value >= 0); if (bad && (!old || old.del)) return;
+  store({ ...bad ? { ...old, del: 1 } : costRec(k, +t.value), t: Math.max(Date.now(), (old?.t || 0) + 1), dirty: 1 }); t.classList.toggle('ok', !bad); clearTimeout(syncT); syncT = setTimeout(sync, 2500);
+}
 function softRender() { const a = document.activeElement; if (a && $('#main').contains(a) && /INPUT|SELECT/.test(a.tagName)) return; render(); }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.v === tab);
@@ -617,14 +667,16 @@ const VIEWS = {
     <div id="res">${resHtml()}</div>`;
   },
   movs() {
+    const sw = `<div class="seg subs two2">${[['hist', 'Historial'], ['gain', 'Ganancia']].map(([k, t]) => `<button data-a="msub" data-v="${k}" class="${msub === k ? 'on' : ''}" aria-pressed="${msub === k}">${t}</button>`).join('')}</div>`; if (msub === 'gain') return sw + gainHtml();
+    const won = ledger().by;
     const l = all('mov').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const mon = today().slice(0, 7), sum = f => l.filter(f).reduce((s, r) => s + signed(r), 0);
     const head = `<div class="two"><button class="pri" data-a="mov" data-v="sale">Vender</button><button class="pri" data-a="mov" data-v="trade">Cambiar</button><button class="pri" data-a="mov" data-v="buy">Comprar</button></div>`;
-    if (!l.length) return head + '<br>' + empty('Aquí quedan tus ventas, cambios y compras. El stock se ajusta solo.');
-    return `<div class="sum"><h1 class="num">${money(sum(r => r.kind === 'sale' && r.date.startsWith(mon)))}</h1><p>vendido este mes<br><span class="dim num">Ventas ${money(sum(r => r.kind === 'sale'))} · Compras ${money(-sum(r => r.kind === 'buy'))} en total</span></p></div>${head}
+    if (!l.length) return sw + head + '<br>' + empty('Aquí quedan tus ventas, cambios y compras. El stock se ajusta solo.');
+    return sw + `<div class="sum"><h1 class="num">${money(sum(r => r.kind === 'sale' && r.date.startsWith(mon)))}</h1><p>vendido este mes<br><span class="dim num">Ventas ${money(sum(r => r.kind === 'sale'))} · Compras ${money(-sum(r => r.kind === 'buy'))} en total</span></p></div>${head}
     ${months(l)}<h2>Historial</h2>${l.slice(0, limit).map(r => {
       const d = (ls, s) => (ls || []).map(x => `${s}${x.q} ${nameOf(x.c)}`).join(', ');
-      return `<div class="row mv1"><span class="tag">${KIND[r.kind]}</span><button class="t" data-a="movedit" data-id="${esc(r.id)}"><span class="cl2">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}</span><small>${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
+      return `<div class="row mv1"><span class="tag">${KIND[r.kind]}</span><button class="t" data-a="movedit" data-id="${esc(r.id)}"><span class="cl2">${esc([d(r.out, '−'), d(r.in, '+')].filter(Boolean).join(' / ') || 'Sin cartas')}</span><small>${esc(fecha(r.date))}${r.note ? ' · ' + esc(r.note) : ''}${won.has(r.id) ? ` · <span class="${tone(won.get(r.id))}">${won.get(r.id) < 0 ? 'perdiste' : 'ganaste'} ${money(Math.abs(won.get(r.id)))}</span>` : ''}</small></button><b class="num ${r.cash > 0 ? 'win' : ''}">${r.cash ? money(r.cash, r.cur) : ''}</b></div>`;
     }).join('')}${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
   },
   decks() {
@@ -908,7 +960,7 @@ function drawCard() {
   <div class="row"><div class="t">${esc(stName(id, s))}</div>${stepper('tap', o[s] || 0, `data-c="${esc(id)}" data-st="${esc(s)}"`)}</div>
   ${Object.entries(o).filter(([k]) => k !== s).map(([k, n]) => `<div class="row"><div class="t">${esc(stName(id, k))}</div>${stepper('tap', n, `data-c="${esc(id)}" data-st="${esc(k)}"`)}</div>`).join('')}</div>
   <div class="two"><button class="pri" data-a="mov" data-v="sale" data-c="${esc(id)}">Vender</button><button data-a="mov" data-v="trade" data-c="${esc(id)}">Cambiar</button><button data-a="mov" data-v="buy" data-c="${esc(id)}">Comprar</button></div>
-  ${whereBox(id, s)}${wishBox(id)}
+  ${gainBox(id, cur.v, g)}${whereBox(id, s)}${wishBox(id)}
   ${compare(id, cur.v)}
   <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>Promedio</th></tr>${tq ? `<tr><th>TCGMatch</th>${[tq.low, tq.mkt, tq.mid].map(x => `<td class="num">${money(convert(x || null, 'CLP'))}</td>`).join('')}</tr>` : ''}<tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>${tq?.sn ? `<p class="dim" style="margin-bottom:10px">${+tq.sn} ${tq.sn === 1 ? 'venta' : 'ventas'} en TCGMatch en ${LANG[g].toLowerCase()}, precio típico <b class="num">${money(convert(tq.sm, 'CLP'))}</b></p>` : ''}
   <div class="two"><label>Mi precio (${esc(conf().cur)})<input id="mp" type="number" inputmode="decimal" min="0" step="any" value="${mine(id, cur.v, g) ?? ''}" placeholder="El que ves en Chile"></label><button data-a="savemp" style="align-self:end">Guardar mi precio</button></div></div>
@@ -1015,7 +1067,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=19');
+    scan.w = new Worker('escaner.js?v=20');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1168,7 +1220,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { const go = () => { if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1212,7 +1264,7 @@ const ACT = {
     if (!prices.cards[e.c]) { const now = cur; fetchPrice(e.c).then(() => { if (cur === now && !cur.q[e.s]) { pull(); redraw(); $(`[data-pick=${e.s}]`)?.focus(); } }).catch(() => {}); }
   },
   line: e => { pull(); const l = cur.r[e.s], x = l[+e.i]; x.q += +e.d; if (e.s === 'out') x.q = Math.min(x.q, have(x.c, sk(x), cur.r.id)); if (x.q <= 0) l.splice(+e.i, 1); redraw(); },
-  savemov: () => { pull(); const r = cur.r; if (!r.in.length && !r.out.length) return toast('Agrega al menos una carta'); close(); put(r, `${r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
+  savemov: () => { pull(); const r = cur.r; if (!r.in.length && !r.out.length) return toast('Agrega al menos una carta'); for (const l of [...r.in, ...r.out]) if (!(l.u > 0)) { const p = lp(l); if (p > 0) l.u = Math.round(p * 100) / 100; } close(); put(r, `${r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
   del: () => { const r = recs.get(cur.r.id); close(); put({ ...r, del: 1 }, 'Eliminado'); },
   deck: e => openDeck(e.id),
   dimport: () => { pull(); const { ok, bad } = parseList($('#dlist').value); if (!ok.length) return toast('No encontré cartas en esa lista'); cur.r.lines = ok; drawDeck(); if (bad.length) toast(`${bad.length} sin reconocer: ${bad[0]}`); },
@@ -1296,6 +1348,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.to !== undefined && v !== '-') moveTo(cur.c, sk({ c: cur.c, v: cur.v, g: isJa(cur.c) ? 'ja' : cur.g, k: cur.kd }), e.target.dataset.to, e.target.dataset.i, v);
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
   if (id === 'dumin') { const k = (+v - du.min) * 6e4; du.min = +v; if (du.end) du.end += k; else du.left += k; du.rang = left() <= 0; saveDu(); tickDu(); }
+  if (e.target.dataset.cost) saveCost(e.target); if (id === 'gsort') { gsort = v; render(); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }
   if (id === 'tdeck') { $('#tdnl').hidden = !!v; if (!v) $('#tdn').focus(); }
@@ -1308,7 +1361,7 @@ document.addEventListener('change', e => {
   if (/^f(set|type|rar|ver|sort)$/.test(id)) { F[id.slice(1)] = v; limit = 120; render(); }
   if (id === 'mv' || id === 'mk') { M[id[1]] = v; saveM(); showRes(); }
   if (id === 'cv') { cur.v = v; drawCard(); } if (id === 'ck') { cur.kd = v; drawCard(); }
-  if (e.target.dataset.ls) { pull(); const l = cur.r.in[+e.target.dataset.i]; l[e.target.dataset.ls] = v; const same = cur.r.in.find(x => x !== l && x.c === l.c && sk(x) === sk(l)); if (same) { same.q += l.q; cur.r.in = cur.r.in.filter(x => x !== l); } drawMov(); }
+  if (e.target.dataset.ls) { pull(); const l = cur.r.in[+e.target.dataset.i]; l[e.target.dataset.ls] = v; delete l.u; const same = cur.r.in.find(x => x !== l && x.c === l.c && sk(x) === sk(l)); if (same) { same.q += l.q; cur.r.in = cur.r.in.filter(x => x !== l); } drawMov(); }
   if (id === 'sign') { cur.sign = +v; cur.auto = false; pull(); drawMov(); }
   if (id === 'cash') { pull(); if (cur.r.kind === 'trade') drawMov(); }
   if (id === 'cur' || id === 'src') put({ ...conf(), [id]: v });
@@ -1320,7 +1373,8 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && found[sel] && q.value.trim()) { e.preventDefault(); tap(found[sel].id, modeFor(found[sel].id), 1); q.select(); }
     if (e.key === 'Escape') { q.value = ''; search(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, Math.min(found.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); showRes(true); $('#res .sel')?.scrollIntoView({ block: 'nearest' }); }
-  } else if (e.key === 'Enter' && e.target.dataset?.pick) $('#pick-' + e.target.dataset.pick + ' [data-a=pick]')?.click();
+  } else if (e.key === 'Enter' && e.target.dataset?.cost) { const l = [...document.querySelectorAll('.gc')], n = l[l.indexOf(e.target) + 1]; if (n) n.focus(); else e.target.blur(); }
+  else if (e.key === 'Enter' && e.target.dataset?.pick) $('#pick-' + e.target.dataset.pick + ' [data-a=pick]')?.click();
 });
 document.addEventListener('error', e => { // sin imagen: muestra el nombre
   if (e.target.tagName === 'IMG') { const b = e.target.closest('[data-c]'); const d = document.createElement('div'); d.className = 'ph'; d.textContent = b ? nameOf(b.dataset.c) : ''; e.target.replaceWith(d); }
