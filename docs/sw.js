@@ -1,5 +1,5 @@
 // Guarda la app y las imágenes vistas para abrir sin conexión.
-const V = 'app-36', IMG = 'img-1', SHELL = ['./', 'style.css', 'app.js', 'buscador.js', 'tresd.js', 'portada.js', 'carpetas.js', 'compartir.js', 'cambio.js', 'precios.js', 'sobres.js', 'tcglive.js', 'analisis.js', 'metas.js', 'manos.js', 'plan.js', 'ficha.js', 'mazoarte.js', 'anual.js', 'escaner.js', 'varias.js', 'qrcode.js', 'icon.svg', 'icon.png', 'manifest.json', 'catalog.json', 'liga.json', 'staff.json', 'logos.json', 'precios.json', 'etapas.json', 'pre.json', 'meta.json', 'calendario.json'];
+const V = 'app-37', IMG = 'img-1', SHELL = ['./', 'style.css', 'app.js', 'buscador.js', 'tresd.js', 'portada.js', 'carpetas.js', 'compartir.js', 'cambio.js', 'precios.js', 'sobres.js', 'tcglive.js', 'analisis.js', 'metas.js', 'manos.js', 'plan.js', 'ficha.js', 'mazoarte.js', 'guardar.js', 'anual.js', 'escaner.js', 'varias.js', 'qrcode.js', 'icon.svg', 'icon.png', 'manifest.json', 'catalog.json', 'liga.json', 'staff.json', 'logos.json', 'precios.json', 'etapas.json', 'pre.json', 'meta.json', 'calendario.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); });
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {

@@ -1086,7 +1086,7 @@ function drawDeck() {
   ${r.lines.length ? `<p><b>${s.n}/60 cartas</b> · ${money(s.val)}${s.miss ? ` · te faltan ${s.miss} (${money(s.cost)})` : ''}<br><span class="dim">Cuenta como tuya cualquier edición con el mismo nombre.</span></p><div class="bar2 dk60"><i style="width:${Math.min(100, s.n / 60 * 100)}%"></i></div>${deckWarn(r, s.n)}` : ''}
   <div class="side"><input data-pick="in" value="${esc(cur.q.in)}" placeholder="Agregar carta: nombre, tipo o número" aria-label="Agregar carta" autocomplete="off"><div id="pick-in">${picks('in')}</div>
 ${deckLines(r, s)}</div>${deckHelp(r, s)}
-  ${s.n >= 7 ? `<div class="two"><button data-a="hand">Probar mano</button><button data-a="copydeck">Copiar lista</button><button data-a="show3" data-v="deck">Ver en 3D</button>${s.miss ? '<button data-a="wishdeck">Anotar lo que falta en Busco</button>' : ''}</div>` : ''}<button class="pri" data-a="savedeck">${md ? 'Agregar a mis mazos' : 'Guardar mazo'}</button>${cur.isNew ? '' : '<button class="loss" data-a="del">Eliminar mazo</button>'}`);
+  ${s.n >= 7 ? `<div class="two"><button data-a="hand">Probar mano</button>${cur.isNew || md ? '' : `<button data-a="route" data-v="${esc(r.id)}">Sacar mis cartas</button>`}<button data-a="copydeck">Copiar lista</button><button data-a="show3" data-v="deck">Ver en 3D</button>${s.miss ? '<button data-a="wishdeck">Anotar lo que falta en Busco</button>' : ''}</div>` : ''}<button class="pri" data-a="savedeck">${md ? 'Agregar a mis mazos' : 'Guardar mazo'}</button>${cur.isNew ? '' : '<button class="loss" data-a="del">Eliminar mazo</button>'}`);
 }
 /* "4 Charizard ex OBF 125", "4 Charizard ex 125/197" o "4 Charizard ex" */
 const ENERGY = { g: 'grass', r: 'fire', w: 'water', l: 'lightning', p: 'psychic', f: 'fighting', d: 'darkness', m: 'metal' };
@@ -1134,7 +1134,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=36');
+    scan.w = new Worker('escaner.js?v=37');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1354,7 +1354,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1431,7 +1431,7 @@ const ACT = {
     if (online) { close(); toast('Conectado'); openSettings(); } else toast(problem || 'Sin conexión. Se reintentará solo.');
   },
   forget: () => { key = ''; problem = ''; online = null; ls.set('key', ''); if (location.hash) history.replaceState(null, '', location.pathname); close(); render(); toast('Equipo desconectado. Tus cartas siguen aquí.'); },
-  undo: () => { const f = undo; undo = null; $('#toast').hidden = true; f?.(); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); },
+  undo: () => { const f = undo; undo = null; $('#toast').hidden = true; f?.(); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); else stGo(); },
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
