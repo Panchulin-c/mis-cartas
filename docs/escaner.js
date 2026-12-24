@@ -42,8 +42,9 @@ function score(p, norm, Q, dims) {
 }
 const FAR = .76, far = l => l.map(([r, s, x, y]) => [r, s * FAR, x, y]), SETS = [[FAST, FINE], [far(FAST), far(FINE)]];
 let nC, nD, zoom = 0; // zoom 1: la carta se ve más chica que el marco; se alterna mientras no reconozca nada
+const prep = () => { if (!nC) { nC = new Float32Array(N); nD = new Float32Array(N); for (let i = 0; i < N; i++) { let l = 0; for (let k = 0; k < D; k++) { l += B[i * D + k] ** 2; if (k === C - 1) nC[i] = Math.sqrt(l) || 1; } nD[i] = Math.sqrt(l) || 1; } } };
 function match(px) {
-  if (!nC) { nC = new Float32Array(N); nD = new Float32Array(N); for (let i = 0; i < N; i++) { let l = 0; for (let k = 0; k < D; k++) { l += B[i * D + k] ** 2; if (k === C - 1) nC[i] = Math.sqrt(l) || 1; } nD[i] = Math.sqrt(l) || 1; } }
+  prep();
   // un fondo liso no es una carta: sin esto se parece un poco a cualquiera
   const m = [0, 0, 0], e = [0, 0, 0]; let k = 0;
   for (let y = 26; y < IH - 26; y += 3) for (let x = 20; x < IW - 20; x += 3, k++) for (let c = 0; c < 3; c++) { let v = 0; for (const o of [0, 4, IW * 4, IW * 4 + 4]) v += px[(y * IW + x) * 4 + o + c] / 4; m[c] += v; e[c] += v * v; }
@@ -348,20 +349,22 @@ function decide(m, can) {
   if (has('n') && m.n >= 12 && m.tilt > .1 && (!has('r') || b < 3) && (!has('h') || a < 3.5)) return 'n'; // sin brillo aunque se inclinó bastante
   return '';
 }
+async function extras(top, hi) { // lo que se ve en una foto quieta: Staff, Prerelease, 1ª edición y sellos
+  const o = { staff: '', pre: '', first: false, seal: '' }; if (!track || !(top[0]?.[1] > .5)) return o; const l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))];
+  if (hi) {
+    const map = await (await fetch('staff.json')).json(), a = l.filter(x => map[x]).slice(0, 4), s = a.length && staffOf({}, hi, track.h, (await Promise.all(a.map(bg))).filter(Boolean)); if (s && s.s >= STAFF) o.staff = s.id;
+    const mp = await (await fetch('pre.json')).json(); for (const b of (await Promise.all(l.filter(x => Array.isArray(mp[x])).slice(0, 3).map(pr))).filter(Boolean)) { const k = stamped(hi, track.h, b); if (k.r > .25 && k.s >= PRE.si) o.pre = b.id; }
+    o.first = edition(hi, track.h) >= FIRST.si;
+  }
+  const [k, over] = sealed(seal(track.px, track.h, 'lg'), 'lg'); if (over >= 0) o.seal = k; return o;
+}
+importScripts('varias.js?v=23'); // varias cartas en una toma
 onmessage = async e => {
   try {
     await (ready ||= load()); const d = e.data; if (!d) return postMessage({ ready: N });
     const t = performance.now();
     if (d.can) { const m = shine(d.px, d.can, d.hi, d.hi && (await Promise.all((d.ids || []).map(bg))).filter(Boolean), d.hi && (await Promise.all((d.pids || []).map(pr))).filter(Boolean)), v = decide(m, d.can), [k, over] = m ? sealed(m.seal, d.can.includes('s') ? 'lg' : d.can) : []; if (track) { track.same = v && v === track.v ? track.same + 1 : 1; track.v = v; } return postMessage({ shine: m, v: v && track.same >= 2 ? v : '', sealed: m?.n >= 4 && over >= 0 ? k : '', staff: v === 's' ? m.staff.id : '', pair: !!m?.pre?.n, ms: performance.now() - t }); }
-    const top = match(d.px); let staff = '';
-    if (d.once && d.hi && track && top[0]?.[1] > .5) {
-      const map = await (await fetch('staff.json')).json(), l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))].filter(x => map[x]).slice(0, 4), s = l.length && staffOf({}, d.hi, track.h, (await Promise.all(l.map(bg))).filter(Boolean));
-      if (s && s.s >= STAFF) staff = s.id;
-    }
-    let pre = ''; if (d.once && d.hi && track && top[0]?.[1] > .5) {
-      const map = await (await fetch('pre.json')).json(), l = [...new Set(top.filter(x => x[1] > top[0][1] - .12).map(x => x[0].split('|')[0]))].filter(x => Array.isArray(map[x])).slice(0, 3);
-      for (const b of (await Promise.all(l.map(pr))).filter(Boolean)) { const k = stamped(d.hi, track.h, b); if (k.r > .25 && k.s >= PRE.si) pre = b.id; }
-    }
-    postMessage({ top, staff, pre, first: !!(d.once && d.hi && track && top[0]?.[1] > .5 && edition(d.hi, track.h) >= FIRST.si), seal: d.once && track && top[0]?.[1] > .5 ? (([k, over]) => over >= 0 ? k : '')(sealed(seal(track.px, track.h, 'lg'), 'lg')) : '', ms: performance.now() - t });
+    if (d.w) return postMessage(await many(d));
+    const top = match(d.px); postMessage({ top, ...d.once ? await extras(top, d.hi) : { staff: '', pre: '', first: false, seal: '' }, ms: performance.now() - t });
   } catch (x) { ready = null; postMessage({ error: String(x.message || x) }); }
 };

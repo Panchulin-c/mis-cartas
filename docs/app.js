@@ -1167,7 +1167,7 @@ function drawPair() { // el QR lleva la clave en el #, que nunca se envía al se
 function download(name, type, txt) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 /* ---------- escáner ---------- */
-const scan = { into: ls.get('sinto') || '', old: ls.get('sold') === '1', on: false, auto: ls.get('scanauto') === '1' };
+const scan = { into: ls.get('sinto') || '', old: ls.get('sold') === '1', on: false, auto: ls.get('scanauto') === '1', multi: ls.get('smulti') === '1' };
 const scanLang = id => { // lleva el resultado al idioma elegido
   if (M.g === 'ja') return isJa(id) ? id : jaOf.get(id)?.[0] || id;
   return isJa(id) ? byId.get(id)?.tw || id : id;
@@ -1175,29 +1175,89 @@ const scanLang = id => { // lleva el resultado al idioma elegido
 async function openScan(to) {
   Object.assign(scan, { on: true, to, done: null, last: '', streak: 0, miss: 0, busy: false, ready: false, hold: '', list: [], ask: false, tilt: null, unk: false, vs: {}, added: null });
   const d = $('#scan'); if (!d.open) d.showModal();
-  scanBar();
+  many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=22');
-    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
-    scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
+    scan.w = new Worker('escaner.js?v=23');
+    scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
+    scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
   scan.w.postMessage(null);
   try {
-    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: scan.multi ? 1920 : 1280 }, height: { ideal: scan.multi ? 1080 : 720 } } });
     if (!scan.on) return st.getTracks().forEach(t => t.stop());
     scan.st = st; scan.photo = false; const v = $('#cam'); v.srcObject = st; await v.play().catch(() => {});
     const tr = st.getVideoTracks()[0]; $('#torch').hidden = !tr.getCapabilities?.().torch;
     tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-    clearInterval(scan.t); scan.t = setInterval(frame, 100);
+    clearInterval(scan.t); scan.t = setInterval(frame, 100); if (scan.multi && scan.ready) drawMany();
   } catch (e) {
     scan.photo = true; $('#sfoto').classList.add('pri');
     say(e.name === 'NotAllowedError' ? 'No diste permiso para la cámara. Actívalo en los ajustes del navegador o usa el botón Tomar foto.' : 'No encontré una cámara. Usa el botón Tomar foto.');
   }
 }
+/* ---------- varias cartas en una toma ---------- */
+const many = { st: 'live', l: [], n: 0 }; // live: mirando; work: reconociendo; list: para confirmar
+function shoot(src) { // congela la imagen y la manda al reconocedor
+  const W0 = src.videoWidth || src.width, H0 = src.videoHeight || src.height; if (!W0) return say('La cámara todavía no está lista.'); if (!scan.w || !scan.ready) return say('Espera un momento, el reconocedor se está cargando.');
+  const k = Math.min(1, 1600 / Math.max(W0, H0)), c = many.src = document.createElement('canvas'); c.width = Math.round(W0 * k); c.height = Math.round(H0 * k); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+  many.st = 'work'; many.l = []; many.n++; const msg = { px: x.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height, n: many.n }; if (!scan.named) { msg.names = Object.fromEntries(cards.map(c => [c.id, enOf(c.id)])); scan.named = true; }
+  scan.w.postMessage(msg, [msg.px.buffer]); navigator.vibrate?.(30); drawMany();
+}
+function onMany(d) {
+  if (!scan.on || !scan.multi || d.n !== many.n || many.st !== 'work') return;
+  if (!d.done) { many.l = d.many.map(x => ({ q: x.q, on: true })); paintMany(); return say(`Reconociendo: ${many.l.length} ${many.l.length === 1 ? 'carta' : 'cartas'} hasta ahora.`); }
+  many.st = 'list'; many.l = d.many.map(m => {
+    const l = ranked(m.top), a = l[0]; if (!a || (!m.sure && a.s < .5)) return { q: m.q, on: false, ids: [] }; let ids = m.sure ? [...l.filter(x => enOf(x.id) === enOf(a.id) && a.s - x.s < .12)].map(x => x.id).slice(0, 8) : l.slice(0, 8).map(x => x.id);
+    const st = (staffs[m.staff] || []).filter(x => byId.has(x)); if (st.length) ids = [...new Set([...st, ...ids])]; const id = ids[0], o = { q: m.q, on: m.sure, ids, id, ask: !m.sure || l.some(x => x.id !== a.id && ids.includes(x.id) && isJa(x.id) === isJa(a.id) && a.s - x.s < .04) }, ver = verOf(id);
+    o.v = m.pre === id && 'p' in vOpts(byId.get(id)) ? 'p' : m.first && 'f' in vOpts(byId.get(id)) ? 'f' : m.seal && m.seal in ver ? ver[m.seal] : modeFor(id).split('|')[0]; return o;
+  });
+  navigator.vibrate?.([30, 40, 30]); drawMany(); for (const x of many.l) if (x.id) fetchPrice(x.id).then(() => { if (many.st === 'list' && !$('#sout').contains(document.activeElement)) drawMany(); }).catch(() => {});
+}
+const manyS = x => [x.v, ...modeFor(x.id).split('|').slice(1)].join('|'), manyOn = () => many.l.filter(x => x.on && x.id);
+function paintMany() { // recuadros con número sobre la foto congelada
+  const e = $('#shot'), c = many.src; e.hidden = many.st === 'live'; if (e.hidden || !c) return; e.width = c.width; e.height = c.height; const x = e.getContext('2d'); x.drawImage(c, 0, 0); const u = Math.max(c.width, c.height) / 1000; x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  many.l.forEach((m, i) => { const col = m.on ? '#ffcb05' : '#ffffffb0'; x.strokeStyle = '#141b33'; x.lineWidth = 9 * u; x.beginPath(); m.q.forEach(([a, b], j) => j ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke(); x.strokeStyle = col; x.lineWidth = 5 * u; x.stroke(); if (many.st !== 'list') return;
+    const X = m.q.reduce((s, p) => s + p[0], 0) / 4, Y = m.q.reduce((s, p) => s + p[1], 0) / 4; x.fillStyle = col; x.beginPath(); x.arc(X, Y, 24 * u, 0, 7); x.fill(); x.fillStyle = '#141b33'; x.font = `800 ${28 * u}px system-ui,sans-serif`; x.fillText(i + 1, X, Y + u); });
+}
+function drawMany() {
+  $('#scan').classList.toggle('many', scan.multi); if (!scan.multi) { $('#shot').hidden = true; return; } paintMany(); const o = $('#sout'), y = $('.panel').scrollTop;
+  if (many.st === 'live') { say(scan.photo ? 'Toma o elige una foto con todas las cartas a la vista.' : 'Pon las cartas sobre la mesa o abre tu carpeta. Que se vean completas y sin taparse.'); o.innerHTML = scan.photo ? '' : '<button class="pri mgo" data-a="mshot">Detectar cartas</button>'; return; }
+  if (many.st === 'work') { say('Reconociendo las cartas. Puede tardar unos segundos.'); o.innerHTML = '<div class="mwait" aria-hidden="true"><i></i></div><button data-a="magain">Cancelar</button>'; return; }
+  const l = manyOn(), t = l.reduce((s, m) => s + (price(m.id, m.v, manyS(m).split('|')[1]) || 0), 0), dud = many.l.filter(m => !m.on).length;
+  if (!many.l.length) { say('No encontré cartas en esa toma. Acércate un poco, evita reflejos y que no se tapen entre ellas.'); o.innerHTML = '<button class="pri mgo" data-a="magain">Probar de nuevo</button>'; return; }
+  say(`Encontré ${many.l.length} ${many.l.length === 1 ? 'carta' : 'cartas'}.${dud ? ` Revisa ${dud === 1 ? 'la que está' : 'las ' + dud + ' que están'} sin marcar.` : ''} Si alguna es holo o reverse, cámbialo en la lista.`);
+  o.innerHTML = `<div class="mdo"><button class="pri" data-a="madd"${l.length ? '' : ' disabled'}>${scan.to ? 'Usar' : scan.into && scan.old ? 'Guardar' : 'Agregar'} ${l.length} ${l.length === 1 ? 'carta' : 'cartas'}${t ? ' · ' + money(t) : ''}</button><button data-a="magain">Otra toma</button></div>${many.l.map((m, i) => {
+    if (!m.id) return `<div class="mrow off"><b class="mn num">${i + 1}</b><span class="pic"></span><div class="mt2"><strong>No la reconocí</strong><span class="dim">Escanéala sola, más de cerca.</span></div></div>`;
+    const c = byId.get(m.id), vs = vOpts(c), [v, g] = manyS(m).split('|');
+    return `<div class="mrow${m.on ? '' : ' off'}"><label class="mck"><input type="checkbox" data-many="on" data-i="${i}"${m.on ? ' checked' : ''} aria-label="Incluir ${esc(c.es)}"><b class="mn num">${i + 1}</b></label>${pic(m.id, 0, g, v)}<div class="mt2"><strong>${esc(c.es)}</strong><span>${esc(code(c))} · ${esc(c.set.es)}${prices.cards[m.id] ? ` · <b class="num">${money(price(m.id, v, g))}</b>` : ''}</span>${m.ask ? `<span class="loss">${m.on ? 'Revisa la expansión' : 'No estoy seguro, elige cuál es'}</span>` : ''}${m.ids.length > 1 || Object.keys(vs).length > 1 ? `<div class="msel">${m.ids.length > 1 ? `<select data-many="id" data-i="${i}" aria-label="Qué carta es">${opts(Object.fromEntries(m.ids.map(x => { const k = byId.get(x); return [x, `${k.es} · ${setCode(k)} ${code(k)}`]; })), m.id)}</select>` : ''}${Object.keys(vs).length > 1 ? `<select data-many="v" data-i="${i}" aria-label="Versión">${opts(vs, m.v)}</select>` : ''}</div>` : ''}</div></div>`; }).join('')}`; $('.panel').scrollTop = y;
+}
+function manySet(e) { // cambios en la lista
+  const m = many.l[+e.dataset.i], k = e.dataset.many; if (!m) return; if (k === 'on') m.on = e.checked; else if (k === 'v') m.v = e.value; else { m.id = e.value; m.on = true; m.ask = false; m.v = modeFor(m.id).split('|')[0]; fetchPrice(m.id).then(() => { if (many.st === 'list') drawMany(); }).catch(() => {}); } drawMany();
+  $(`#sout [data-many="${k}"][data-i="${e.dataset.i}"]`)?.focus({ preventScroll: true });
+}
+function addMany() {
+  const l = manyOn(), n0 = l.length; if (!n0) return; let n = 0, miss = [];
+  if (scan.to && cur?.k === 'mov') {
+    for (const m of l) { let s = manyS(m); if (scan.to === 'out') { const [k, st] = scanOut(m.id, s), had = k && cur.r.out.find(x => x.c === m.id && sk(x) === k)?.q || 0; if (!k || had >= st[k]) { miss.push(nameOf(m.id)); continue; } addLine(cur.r.out, m.id, k, 1, st[k]); } else addLine(cur.r.in, m.id, s, 1); n++; }
+    toast(`${n} ${n === 1 ? 'carta lista' : 'cartas listas'} en la operación${miss.length ? `. No tienes: ${miss.join(', ')}` : ''}`);
+  } else if (scan.into && scan.old) {
+    const slots = []; for (const m of l) { const s = manyS(m), L = loose().filter(x => x.c === m.id), x = L.find(x => x.s === s) || L.find(x => x.s.split('|')[0] === m.v) || L[0]; if (!x) { miss.push(nameOf(m.id)); continue; } const k = placeScan(m.id, x.s); if (k) { slots.push(k); n++; } }
+    if (n || miss.length) toast(`${n} ${n === 1 ? 'guardada' : 'guardadas'} en la carpeta${miss.length ? `. No están en challa: ${miss.join(', ')}` : ''}`, n ? () => putAll(slots.map(k => ({ ...recs.get(k), del: 1 }))) : undefined);
+  } else {
+    const r = { id: uid(), type: 'mov', kind: 'add', date: today(), in: [], out: [] }, slots = []; for (const m of l) { addLine(r.in, m.id, manyS(m), 1); n++; } lastTap = null; put(r);
+    if (scan.into) for (const m of l) { const k = placeScan(m.id, manyS(m)); if (!k) break; slots.push(k); }
+    toast(`${n} ${n === 1 ? 'carta agregada' : 'cartas agregadas'}${slots.length ? ` y ${slots.length} en la carpeta` : ''}`, () => putAll([...slots.map(k => ({ ...recs.get(k), del: 1 })), { ...recs.get(r.id), del: 1 }]));
+  }
+  many.st = 'live'; many.l = []; drawMany(); say(`${n === n0 ? 'Listo' : `${n} de ${n0} listas`}. Pon las siguientes y detecta otra vez.`);
+}
+const MANY = {
+  smulti: e => { scan.multi = !!e.v; ls.set('smulti', e.v); Object.assign(scan, { hold: '', last: '', list: [], tilt: null, done: null, streak: 0, miss: 0 }); many.st = 'live'; many.l = []; many.n++; $('#sout').innerHTML = ''; scanBar(); drawMany(); if (!scan.multi) say(scan.photo ? 'Usa el botón Tomar foto.' : 'Pon la carta dentro del marco.'); scan.st?.getVideoTracks()[0]?.applyConstraints({ width: { ideal: scan.multi ? 1920 : 1280 }, height: { ideal: scan.multi ? 1080 : 720 } }).catch(() => {}); },
+  mshot: () => shoot($('#cam')), magain: () => { many.n++; many.st = 'live'; many.l = []; drawMany(); }, madd: addMany,
+};
 function scanBar() {
+  const f = $('#sfile'); if (scan.multi) f.removeAttribute('capture'); else f.setAttribute('capture', 'environment'); $('#sfoto').firstChild.textContent = scan.multi ? 'Usar una foto' : 'Tomar foto'; $('#scan').classList.toggle('many', scan.multi);
   const B = scan.to ? [] : all('binder').sort((a, b) => a.name.localeCompare(b.name)); if (!B.some(b => b.id === scan.into)) scan.into = '';
-  $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label><button data-a="scanclose">Listo</button>${B.length ? `<div class="into"><select id="sinto" aria-label="Guardar en">${opts({ '': 'Guardar en challa', ...Object.fromEntries(B.map(b => [b.id, 'Guardar en ' + b.name])) }, scan.into)}</select>${scan.into ? `<select id="sold" aria-label="Qué cartas son">${opts({ '': 'Son cartas nuevas', 1: 'Ya las tengo anotadas' }, scan.old ? '1' : '')}</select>` : ''}</div>` : ''}`;
+  $('#sbar').innerHTML = `<select id="sg" aria-label="Idioma de las cartas">${opts(LANG, M.g)}</select><div class="seg smode" role="group" aria-label="Cuántas cartas">${[['', 'Una'], ['1', 'Varias']].map(([k, t]) => `<button data-a="smulti" data-v="${k}" class="${!!k === scan.multi ? 'on' : ''}" aria-pressed="${!!k === scan.multi}">${t}</button>`).join('')}</div><button data-a="scanclose">Listo</button>${B.length || !scan.multi ? `<div class="into">${B.length ? `<select id="sinto" aria-label="Guardar en">${opts({ '': 'Guardar en challa', ...Object.fromEntries(B.map(b => [b.id, 'Guardar en ' + b.name])) }, scan.into)}</select>${scan.into ? `<select id="sold" aria-label="Qué cartas son">${opts({ '': 'Son cartas nuevas', 1: 'Ya las tengo anotadas' }, scan.old ? '1' : '')}</select>` : ''}` : ''}${scan.multi ? '' : `<label class="chk"><input id="sauto" type="checkbox"${scan.auto ? ' checked' : ''}> Agregar sola</label>`}</div>` : ''}`;
 }
 function closeScan() {
   scan.on = false; clearInterval(scan.t); scan.st?.getTracks().forEach(t => t.stop()); scan.st = null; $('#cam').srcObject = null;
@@ -1209,20 +1269,25 @@ const cvh = document.createElement('canvas'); cvh.width = 300; cvh.height = 412;
 function send(src, x, y, w, h) { cx.imageSmoothingQuality = 'high'; cx.fillStyle = '#777'; cx.fillRect(0, 0, 150, 206); cx.drawImage(src, x, y, w, h, 0, 0, 150, 206); scan.busy = true; scan.sent = Date.now(); const can = scan.tilt?.lost < 3 ? scan.tilt.can : ''; let hi; if (scan.once || /[spf]/.test(can)) { cxh.imageSmoothingQuality = 'high'; cxh.fillStyle = '#777'; cxh.fillRect(0, 0, 300, 412); cxh.drawImage(src, x, y, w, h, 0, 0, 300, 412); hi = cxh.getImageData(0, 0, 300, 412).data; }
   scan.w.postMessage({ px: cx.getImageData(0, 0, 150, 206).data, hi, ids: can && scan.list.map(x => x.id).filter(x => staffs[x]), pids: can.includes('p') ? scan.list.map(x => x.id).filter(x => Array.isArray(pre[x])) : [], can, once: scan.once }); }
 function frame() { // recorta lo que se ve en el marco, con un margen alrededor
-  const v = $('#cam'); if (!scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden || (!(scan.tilt?.lost < 3) && Date.now() - scan.sent < 250)) return;
+  const v = $('#cam'); if (scan.multi || !scan.ready || scan.busy || !scan.w || !v.videoWidth || document.hidden || (!(scan.tilt?.lost < 3) && Date.now() - scan.sent < 250)) return;
   const a = v.getBoundingClientRect(), b = $('#guide').getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight);
   const ox = (v.videoWidth - a.width / k) / 2, oy = (v.videoHeight - a.height / k) / 2, w = b.width / k * 1.25, h = b.height / k * 206 / 165;
   send(v, ox + (b.left + b.width / 2 - a.left) / k - w / 2, oy + (b.top + b.height / 2 - a.top) / k - h / 2, w, h);
 }
-async function photo(file) { // plan B: una foto con la carta ocupando casi todo el cuadro
+async function photo(file) {
+  if (scan.multi) { try { return shoot(await createImageBitmap(file)); } catch { return say('No pude leer esa foto.'); } } // plan B: una foto con la carta ocupando casi todo el cuadro
   try { const im = await createImageBitmap(file), r = 150 / 206; let w = im.width, h = w / r; if (h > im.height) { h = im.height; w = h * r; } scan.once = true; scan.tilt = null; send(im, (im.width - w) / 2, (im.height - h) / 2, w, h); say('Reconociendo'); } catch { say('No pude leer esa foto.'); }
 }
 const enOf = id => byId.get(id).en.replace(/^Basic (?=.* Energy$)/, ''); // 'Basic Fire Energy' y 'Fire Energy' son la misma
 const SURE = .6, GAP = .08; // medidos con fotos simuladas: ver huellas.py
-function onScan(top, seal, staff, stamp, first) {
+function ranked(top) {
   const seen = new Map(); for (const [raw, s] of top) { const x = scanLang(raw.split('|')[0]); if (liga[x]?.[5] === 2) continue; if (byId.has(x) && !seen.has(x)) seen.set(x, /V-UNION/i.test(byId.get(x).en) ? s - .1 : s); } // un cuarto de V-UNION se parece un poco a todo
   // a igual dibujo gana la edición del idioma elegido, y su gemela en el otro alfabeto no cuenta como otra carta
-  const side = x => isJa(x.id) === (M.g === 'ja'), l = [...seen].map(([id, s]) => ({ id, s })).sort((a, b) => b.s + side(b) * .06 - a.s - side(a) * .06), a = l[0] || { id: '', s: 0 };
+  const side = x => isJa(x.id) === (M.g === 'ja'), l = [...seen].map(([id, s]) => ({ id, s })).sort((a, b) => b.s + side(b) * .06 - a.s - side(a) * .06);
+  return l;
+}
+function onScan(top, seal, staff, stamp, first) {
+  const l = ranked(top), a = l[0] || { id: '', s: 0 };
   if (scan.tilt && Date.now() - scan.tilt.t0 > 7000) tiltEnd();
   const rival = l.find(x => isJa(x.id) === isJa(a.id) && enOf(x.id) !== enOf(a.id)), good = a.s >= SURE && a.s - (rival?.s ?? 0) >= GAP, once = scan.once; scan.once = false;
   if (!a.id && once) return say('No veo una carta en esa foto.');
@@ -1331,7 +1396,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { const go = () => { if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1448,6 +1513,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const { id, value: v } = e.target;
+  if (e.target.dataset.many) return manySet(e.target);
   if (id === 'sg') { M.g = v; saveM(); scan.hold = ''; scan.tilt = null; }
   if (id === 'sauto') { scan.auto = e.target.checked; ls.set('scanauto', scan.auto ? '1' : ''); }
   if (id === 'sfile' && e.target.files[0]) { scan.hold = ''; photo(e.target.files[0]); e.target.value = ''; }
