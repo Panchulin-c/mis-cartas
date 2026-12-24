@@ -7,7 +7,7 @@ function open3(list, i = 0, solo = false) {
   v3.list = list.filter(x => byId.has(x.c)).slice(0, 24); if (!v3.list.length) return toast('Primero agrega cartas para verlas en 3D');
   Object.assign(v3, { mode: solo ? 'one' : 'ring', solo, i: Math.min(i, v3.list.length - 1), rx: 0, ry: solo ? -28 : 0, vx: 0, vy: 0, va: 0, drag: null, to: solo ? 0 : null, auto: !solo && !calm() }); v3.a = -v3.i * step3(); draw3(); const d = $('#v3'); if (!d.open) d.showModal(); cancelAnimationFrame(v3.raf); v3.last = 0; v3.raf = requestAnimationFrame(tick3);
 }
-function info3() { const x = v3.list[wrapI(v3.i)], c = byId.get(x.c); return `<strong>${esc(c.es)}</strong><span>${esc(setLine(x.c))}</span><span>${esc([vName(x.c, x.v), LANG[x.g], rarOf(c)].filter(Boolean).join(' · '))}</span><b class="num">${money(price(x.c, x.v, x.g))}</b>`; }
+function info3() { const x = v3.list[wrapI(v3.i)], c = byId.get(x.c); return `<strong>${esc(c.es)}</strong><span>${esc(setLine(x.c))}</span><span>${esc([vName(x.c, x.v), LANG[x.g], rarOf(c)].filter(Boolean).join(' · '))}</span><b class="num">${guest ? esc(x.p || '') : money(price(x.c, x.v, x.g))}</b>`; }
 function draw3() {
   const x = v3.list[wrapI(v3.i)], one = v3.mode === 'one', n = v3.list.length, st = step3();
   const face = (x, hi) => `${pic(x.c, hi, x.g, x.v)}<i class="foil ${foilOf(x)}"></i>`;
