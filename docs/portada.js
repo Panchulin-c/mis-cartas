@@ -37,7 +37,7 @@ const ICON = {
   scan: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1"/>', find: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', sale: '<path d="M4 12l8-8h7v7l-8 8z"/><circle cx="15.5" cy="8.5" r="1.3"/>', trade: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>', duel: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>', game: '<path d="M4 12.5l5 5L20 6.5"/>', cards: '<rect x="4" y="3" width="11" height="15" rx="2"/><path d="M18 7l2 .6-3 13L8 18.6"/>', deck: '<path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>', cup: '<path d="M7 4h10v5a5 5 0 01-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 14v4M8 21h8M9 18h6"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-const MAP = [['Mi colección', 'cards', [['Mis cartas', 'cards:cards'], ['Carpetas y cajas', 'cards:bind'], ['Guardar mis cartas', 'store'], ['¿Dónde está?', 'donde'], ['Leer etiqueta', 'lector'], ['Imprimir etiquetas', 'labels'], ['Avance por expansión', 'cards:sets'], ['Cartas que busco', 'cards:wish'], ['Cartas prestadas', 'loans'], ['Compartir mis cartas', 'share'], ['Vitrina 3D', 'show3', 'mine'], ['Pegar una lista', 'paste']]],
+const MAP = [['Mi colección', 'cards', [['Mis cartas', 'cards:cards'], ['Carpetas y cajas', 'cards:bind'], ['Guardar mis cartas', 'store'], ['¿Dónde está?', 'donde'], ['Leer etiqueta', 'lector'], ['Imprimir etiquetas', 'labels'], ['Pokédex', 'dex'], ['Avance por expansión', 'cards:sets'], ['Cartas que busco', 'cards:wish'], ['Cartas prestadas', 'loans'], ['Compartir mis cartas', 'share'], ['Vitrina 3D', 'show3', 'mine'], ['Inventario en PDF', 'inv'], ['Pegar una lista', 'paste']]],
   ['Comprar y vender', 'trade', [['Historial', 'movs:hist'], ['Mi lista en venta', 'movs:offer'], ['Sobres abiertos', 'movs:packs'], ['Mi ganancia', 'movs:gain']]],
   ['Mazos', 'deck', [['Mis mazos', 'decks:mine'], ['Mejorar un mazo', 'betterlist'], ['Recomendados de torneos', 'decks:meta']]],
   ['Jugar', 'cup', [['Partidas', 'games:log'], ['Anotar hablando', 'voz'], ['Día de torneo', 'dia'], ['Entrenar con mi mazo', 'trainlist'], ['Metas y medallas', 'quests'], ['Modo partida', 'duel'], ['Planes contra cada mazo', 'vslist'], ['Traer de TCG Live', 'live'], ['Torneos', 'games:tour'], ['Calendario', 'games:cal'], ['Estadísticas', 'games:stats'], ['Tu año Pokémon', 'year']]]];
@@ -50,6 +50,7 @@ function homeHtml() {
   <div class="htx">${top.length ? `<p>Mi colección</p><h1 class="num">${money(total)}</h1><p class="num">${units(items)} cartas, ${items.length} distintas</p><button data-a="go" data-v="cards:cards">Ver mis cartas</button>` : `<h1>Empieza tu colección</h1><p>Muestra una carta a la cámara o escribe su nombre. El precio aparece solo.</p><button class="pri" data-a="scan">Escanear mi primera carta</button>`}</div></section>
   ${quickHtml()}
   ${newsHtml()}
+  ${dayHtml()}
   ${questHome()}
   ${goalsHtml()}
   ${hotDecks()}

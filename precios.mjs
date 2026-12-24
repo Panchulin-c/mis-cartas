@@ -12,7 +12,7 @@ const nz = s => String(s).replace(/♂/g, ' m').replace(/♀/g, ' f').toLowerCas
 const clean = s => s.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-?\s*\S*\d+\/\S+.*$/, '').replace(/\s+-\s*[A-Z]*\d+$/, '').trim(), ORDER = ['Normal', 'Unlimited', 'Holofoil', 'Unlimited Holofoil'];
 const best = rows => { const v = r => r && (r.marketPrice ?? r.midPrice ?? r.lowPrice); for (const k of ORDER) { const x = v(rows.find(r => r.subTypeName === k)); if (x > 0) return x; } const l = rows.filter(r => !/reverse/i.test(r.subTypeName)).map(v).filter(x => x > 0); return l.length ? Math.min(...l) : v(rows[0]) || 0; };
 
-const groups = (await get('3/groups')).map(g => g.groupId), usd = new Map(), key = new Map(), byG = new Map(); let bad = 0;
+const GN = new Map(), groups = (await get('3/groups')).map(g => { GN.set(g.groupId, g); return g.groupId; }), usd = new Map(), key = new Map(), byG = new Map(); let bad = 0;
 const priced = async u => { const m = new Map(); for (const r of await get(u + '/prices')) (m.get(r.productId) || m.set(r.productId, []).get(r.productId)).push(r); for (const [id, l] of m) usd.set(id, best(l)); };
 await each(groups, async g => { try { await priced('3/' + g); for (const p of await get(`3/${g}/products`)) { const n = p.extendedData.find(e => e.name === 'Number')?.value; if (!n || /jumbo|staff|prerelease|stamp/i.test(p.name)) continue; const k = num(n) + '|' + nz(clean(p.name)); (byG.get(g) || byG.set(g, []).get(g)).push([nz(clean(p.name)), p.productId]); (key.get(k) || key.set(k, []).get(k)).push({ g, id: p.productId, len: p.name.length }); } } catch { bad++; } });
 await each([...new Set(Object.values(jp).map(x => x[1]))], g => priced('85/' + g).catch(() => { bad++; }));
@@ -25,7 +25,8 @@ cat.sets.forEach((s, i) => {
   if (s[0].startsWith('ja:')) for (const c of rows) put(c, usd.get(jp[s[0] + '-' + c[1]]?.[0]));
   else { // el grupo que más calza con la expansión, por número y nombre a la vez; los demás solo si también calzan harto
     const T = new Map(), of = c => key.get(num(c[1]) + '|' + nz(c[2])) || []; for (const c of rows) for (const g of new Set(of(c).map(x => x.g))) T.set(g, (T.get(g) || 0) + 1);
-    const R = [...T].sort((a, b) => b[1] - a[1] || a[0] - b[0]), ok = R.filter(([, n], j) => n >= Math.max(3, rows.length * .15) && (!j || n < R[0][1])).map(x => x[0]);
+    const top = Math.max(0, ...T.values()), same = g => T.get(g) >= top * .9 && (nz(GN.get(g).abbreviation || '') === nz(s[4] || '-') || nz(GN.get(g).name) === nz(s[2])), // casi empatadas: gana la que se llama igual (hay promos y Shadowless con los mismos números)
+      R = [...T].sort((a, b) => same(b[0]) - same(a[0]) || b[1] - a[1] || a[0] - b[0]), ok = R.filter(([, n], j) => n >= Math.max(3, rows.length * .15) && (!j || n < R[0][1] * .9)).map(x => x[0]);
     if (R[0]?.[1] >= Math.max(3, rows.length * .3)) for (const c of rows) { const l = of(c); let p = null; for (const g of ok) { p = l.filter(x => x.g === g).sort((a, b) => a.len - b.len)[0]; if (p) break; } put(c, p && usd.get(p.id)); } else { // numeradas de otra forma: solo por nombre, si un grupo del mismo tamaño las trae casi todas
       const N = rows.map(c => nz(c[2])), uniq = l => l.filter((x, i) => l.indexOf(x) === i && l.lastIndexOf(x) === i), W = new Set(uniq(N)); let b = null;
       for (const [g, l] of byG) { const L = uniq(l.map(x => x[0])).filter(x => W.has(x)).length; if (L >= Math.max(5, rows.length * .7) && l.length <= rows.length * 1.5 && (!b || L > b.L)) b = { L, m: new Map(l) }; }
