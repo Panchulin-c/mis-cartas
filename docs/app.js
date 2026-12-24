@@ -222,6 +222,7 @@ async function loadCatalog() {
   getJson('calendario.json').then(x => { if (x?.ev) { evs = x; kvSet('evs', x); softRender(); } }).catch(() => {});
   getJson('pre.json').then(x => { if (x) { pre = x; kvSet('pre', x); softRender(); } }).catch(() => {});
   getJson('liga.json').then(x => { if (x) { liga = x; kvSet('liga', x); softRender(); } }).catch(() => {});
+  getJson('precios.json').then(x => { if (x?.s) { bulk = x; kvSet('bulk', x); softRender(); } }).catch(() => {});
   getJson('logos.json').then(x => { if (x) { logos = x; kvSet('logos', x); softRender(); } }).catch(() => {});
   getJson('imagenes.json').then(x => { if (x) { extra = x; kvSet('extra', x); softRender(); } }).catch(() => {});
   try { const c = await getJson('catalog.json?v=2'); if (c?.v === 2 && c.at !== catAt) { useCatalog(c); kvSet('catalog', c); stockMemo = null; softRender(); } } catch {}
@@ -323,7 +324,10 @@ function convert(x, from, to = conf().cur) {
 }
 const mpId = (c, v, g) => `mp:${c}|${v || ''}|${g || ''}`;
 function mine(c, v, g) { const m = recs.get(mpId(c, v, g)); return m && !m.del ? convert(m.val, m.cur) : null; }
-function market(c, v, src) { // precio de una fuente, en mi moneda
+function market(c, v, src) { // si la carta no tiene precio propio, el de referencia de la semana
+  return market0(c, v, src) ?? (src === 'usd' && !v && !isOwn(c) ? convert(bulkUsd(c), 'USD') : null);
+}
+function market0(c, v, src) { // precio de una fuente, en mi moneda
   if (isOwn(c)) return src === 'usd' ? convert(ligaUsd(c, v), 'USD') : null;
   if (isLiga(v)) return src === 'usd' ? convert(ligaUsd(c, v), 'USD') : null;
   const o = prices.cards[c]?.[src]; if (!o) return !prices.cards[c] && src === 'usd' && !v && rec30.p[c] ? convert(rec30.p[c], 'USD') : null; // precio de los mazos recomendados, mientras no se consulte la carta
@@ -379,7 +383,7 @@ function resHtml() {
   const only = F.set && !q && !F.own && !F.miss && !F.type && !F.rar && !F.ver && !F.sort, S0 = F.set && sets.find(s => s.id === F.set);
   return `${note}${only ? setHead(S0, got, total) : ''}<div class="rbar"><p class="dim num">${total.toLocaleString('es-CL')} ${total === 1 ? 'carta' : 'cartas'}${S0 && !only ? ` en ${esc(S0.es)} · tienes ${got}` : ''}</p><button data-a="fast" class="${F.fast ? 'act' : ''}" aria-pressed="${!!F.fast}">${F.fast ? 'Marcando: toca las que tienes' : 'Marcar las que tengo'}</button></div>
   ${per.size > 1 ? `<div class="chips strip">${[...per].sort((a, b) => b[0].d.localeCompare(a[0].d)).slice(0, 20).map(([s, k]) => `<button data-a="fset" data-v="${esc(s.id)}">${esc(s.es)} <span class="dim">${k}</span></button>`).join('')}</div>` : ''}
-  <div class="grid big2">${found.map((c, i) => { const h = st.get(c.id)?.total, s = modeFor(c.id), [v, g] = s.split('|'); return `<div class="card${dimmed && !h ? ' no' : ''}${special(c.id)}"${tint(c.id)}><button class="open" data-a="${F.fast ? 'tap" data-d="1" data-st="' + esc(s) : 'card'}" data-c="${esc(c.id)}">${pic(c.id, 2, M.g)}${h ? `<span class="q num">${h}</span>` : ''}<strong>${esc(c.es)}</strong><span class="ln">${sym(c)}<span>${esc(rarOf(c) || c.set.d.slice(0, 4))}</span></span><span class="ln num"><span>${esc(code(c))}${F.set ? '' : ' · ' + esc(c.set.es)}</span></span></button><div class="foot"><b class="num">${prices.cards[c.id] ? money(price(c.id, v, g)) : ''}</b><button class="plus pri" data-a="tap" data-d="1" data-st="${esc(s)}" data-c="${esc(c.id)}" aria-label="Agregar ${esc(c.es)} ${esc(vName(c.id, v))}">+</button></div></div>`; }).join('')}</div>
+  <div class="grid big2">${found.map((c, i) => { const h = st.get(c.id)?.total, s = modeFor(c.id), [v, g] = s.split('|'); return `<div class="card${dimmed && !h ? ' no' : ''}${special(c.id)}"${tint(c.id)}><button class="open" data-a="${F.fast ? 'tap" data-d="1" data-st="' + esc(s) : 'card'}" data-c="${esc(c.id)}">${pic(c.id, 2, M.g)}${h ? `<span class="q num">${h}</span>` : ''}<strong>${esc(c.es)}</strong><span class="ln">${sym(c)}<span>${esc(rarOf(c) || c.set.d.slice(0, 4))}</span></span><span class="ln num"><span>${esc(code(c))}${F.set ? '' : ' · ' + esc(c.set.es)}</span></span></button><div class="foot"><b class="num">${(p => p ? money(p) : '')(price(c.id, v, g))}</b><button class="plus pri" data-a="tap" data-d="1" data-st="${esc(s)}" data-c="${esc(c.id)}" aria-label="Agregar ${esc(c.es)} ${esc(vName(c.id, v))}">+</button></div></div>`; }).join('')}</div>
   ${total > found.length ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
 }
 let lazyT;
@@ -1138,7 +1142,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=31');
+    scan.w = new Worker('escaner.js?v=32');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1348,7 +1352,7 @@ function scanVer(id, v) { // elige la versión; si la carta ya se agregó, la co
 
 /* ---------- eventos ---------- */
 const search = () => { if (tab === 'find') showRes(); };
-const redraw = () => { if (cur?.k === 'mov') drawMov(); else if (cur?.k === 'deck') drawDeck(); else if (cur?.k === 'card') drawCard(); };
+const redraw = () => { if (cur?.k === 'mov') drawMov(); else if (cur?.k === 'deck') drawDeck(); else if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); };
 const pull = () => { // conserva lo escrito antes de redibujar
   if (cur?.k === 'mov') { const r = cur.r; r.date = $('#date').value || today(); r.note = $('#note').value; if ($('#cash') && !cur.auto) r.cash = Math.abs(+$('#cash').value || 0) * (r.kind === 'sale' ? 1 : r.kind === 'buy' ? -1 : cur.sign ?? +$('#sign').value); }
   if (cur?.k === 'deck') cur.r.name = $('#dname').value;
@@ -1358,7 +1362,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   hand: () => { pull(); deal(); }, deal: () => deal(), draw: () => { cur.h.n++; drawHand(); }, backdeck: () => { cur.h = null; drawDeck(); $('#sheet').scrollTop = 0; },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
@@ -1366,7 +1370,7 @@ const ACT = {
   close, settings: openSettings,
   scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c), scanver: e => scanVer(e.c, e.v), scanstaff: e => scanStaff(e.c),
   torch: () => { const t = scan.st?.getVideoTracks()[0]; scan.light = !scan.light; t?.applyConstraints({ advanced: [{ torch: scan.light }] }).catch(() => {}); }, more: () => { limit += 240; render(); },
-  tap: (e, b) => { if (+e.d > 0) fly(b, e.c); tap(e.c, e.st, +e.d); if (+e.d > 0) pop(e.c); if (sug.on) showSug(true); if (cur?.k === 'card') drawCard(); },
+  tap: (e, b) => { if (+e.d > 0) fly(b, e.c); tap(e.c, e.st, +e.d); if (+e.d > 0) pop(e.c); if (sug.on) showSug(true); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); },
   card: e => openCard(e.c, e.st, e.g),
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
   watch: e => { put({ id: 'watch:' + tmKey(e.c, e.v), type: 'watch', c: e.c, v: e.v || '' }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
@@ -1436,7 +1440,7 @@ const ACT = {
     if (online) { close(); toast('Conectado'); openSettings(); } else toast(problem || 'Sin conexión. Se reintentará solo.');
   },
   forget: () => { key = ''; problem = ''; online = null; ls.set('key', ''); if (location.hash) history.replaceState(null, '', location.pathname); close(); render(); toast('Equipo desconectado. Tus cartas siguen aquí.'); },
-  undo: () => { const f = undo; undo = null; $('#toast').hidden = true; f?.(); if (cur?.k === 'card') drawCard(); },
+  undo: () => { const f = undo; undo = null; $('#toast').hidden = true; f?.(); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); },
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
@@ -1532,7 +1536,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   if (guest) return bootGuest();
   idb = await openDb();
   for (const r of await readAll('recs')) recs.set(r.id, r);
-  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
+  Object.assign(meta, await kvGet('meta')); rec30 = await kvGet('rec30') || rec30; evs = await kvGet('evs') || evs; prices = await kvGet('prices2') || prices; prices.busy = false; tm = await kvGet('tm') || tm; extra = await kvGet('extra') || extra; logos = await kvGet('logos') || logos; bulk = await kvGet('bulk') || bulk; liga = await kvGet('liga') || liga; staffs = await kvGet('staffs') || staffs; pre = await kvGet('pre') || pre;
   const c = await kvGet('catalog'); if (c) useCatalog(c);
   start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();

@@ -25,9 +25,9 @@ await Promise.all(Array.from({ length: 4 }, async (_, w) => { for (let n = w; n 
 const all = byCode.size ? await get('groups') : [], title = new Map(all.map(g => [g.groupId, g.name]));
 
 const count = new Map(), vote = (ja, en) => { const m = count.get(ja) || count.set(ja, new Map()).get(ja); m.set(en, (m.get(en) || 0) + 1); };
-const official = n => known(n)?.[0]; const fresh = new Set(); let photos = 0, names = 0, cut = 0; const rest = [];
+const official = n => known(n)?.[0]; const prod = {}, fresh = new Set(); let photos = 0, names = 0, cut = 0; const rest = [];
 const setName = (c, en) => { if (c[2] !== en) names++; c[2] = en; c[3] = known(en)?.[1] || 0; if (c[3] === en) c[3] = 0; };
-const photo = (id, c, p) => { if (!c[4] && p.imageCount > 0) { if (!extra[id]) photos++; fresh.add(id); extra[id] = p.productId; } };
+const photo = (id, c, p) => { prod[id] = [p.productId, p.groupId]; if (!c[4] && p.imageCount > 0) { if (!extra[id]) photos++; fresh.add(id); extra[id] = p.productId; } };
 const top0 = new Map(); for (const c of cat.cards) if (c[10] && c[11] >= 0) top0.set(c[10], cat.cards[c[11]][2]); // nombre japonés -> occidental ya enlazado
 for (const x of jobs) {
   x.rows = cat.cards.filter(c => c[0] === x.i); if (!x.p) { rest.push(...x.rows); continue; }
@@ -42,7 +42,7 @@ for (const x of jobs) {
   }
 }
 // si casi todas las cartas con ese nombre japonés dicen otra cosa, el listado trae mal el número: manda la mayoría, y va sin esa foto
-for (const x of jobs) for (const c of x.rows) { const m = [...(count.get(c[10]) || [])].sort((a, b) => b[1] - a[1]), n = nz(c[2]), t = m[0]; if (x.p && m.length > 1 && (t[1] > 4 || /Energy$/.test(c[2]) && !/エネルギー/.test(c[10])) && m.find(v => v[0] === c[2])?.[1] === 1 && !/[&]/.test(c[2] + t[0]) && !n.includes(nz(t[0])) && !nz(t[0]).includes(n)) { console.log('Número mal en el listado:', x.k, c[1], c[2], '->', t[0]); setName(c, t[0]); if (fresh.has(x.s[0] + '-' + c[1])) delete extra[x.s[0] + '-' + c[1]]; } }
+for (const x of jobs) for (const c of x.rows) { const m = [...(count.get(c[10]) || [])].sort((a, b) => b[1] - a[1]), n = nz(c[2]), t = m[0]; if (x.p && m.length > 1 && (t[1] > 4 || /Energy$/.test(c[2]) && !/エネルギー/.test(c[10])) && m.find(v => v[0] === c[2])?.[1] === 1 && !/[&]/.test(c[2] + t[0]) && !n.includes(nz(t[0])) && !nz(t[0]).includes(n)) { console.log('Número mal en el listado:', x.k, c[1], c[2], '->', t[0]); setName(c, t[0]); delete prod[x.s[0] + '-' + c[1]]; if (fresh.has(x.s[0] + '-' + c[1])) delete extra[x.s[0] + '-' + c[1]]; } }
 const top = new Map([...count].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
 // japon-antiguas.json manda sobre lo deducido
 const PRE = { わるい: 'Dark', やさしい: 'Light', ひかる: 'Shining', タケシの: "Brock's", カスミの: "Misty's", マチスの: "Lt. Surge's", エリカの: "Erika's", ナツメの: "Sabrina's", キョウの: "Koga's", カツラの: "Blaine's", サカキの: "Giovanni's", ロケット団の: "Rocket's" };
@@ -58,6 +58,7 @@ if (old) { // lo que hoy no se pudo consultar queda como estaba
   const os = new Map(old.sets.map(s => [s[0], s])), oc = new Map(old.cards.map(c => [old.sets[c[0]][0] + '-' + c[1], c]));
   for (const x of jobs) { const o = os.get(x.s[0]); if (JP.test(x.s[2]) && o) x.s[2] = o[2]; for (const c of x.rows) { const v = JP.test(c[2]) && oc.get(x.s[0] + '-' + c[1]); if (v) { c[2] = v[2]; c[3] = v[3]; } } }
 }
+fs.writeFileSync('jp-productos.json', JSON.stringify(prod)); // lo usa precios.mjs
 cat.at = Date.now(); fs.writeFileSync('docs/catalog.json', JSON.stringify(cat)); fs.writeFileSync('docs/imagenes.json', JSON.stringify(extra));
 const mine = jobs.flatMap(x => x.rows.map(c => [x.s[0] + '-' + c[1], c]));
 console.log(`Japonesas: ${names} nombres corregidos, ${photos} fotos nuevas, ${cut} enlaces equivocados; quedan ${mine.filter(([, c]) => JP.test(c[2])).length} con nombre japonés y ${mine.filter(([i, c]) => !c[4] && !extra[i] && c[11] < 0).length} sin foto`);

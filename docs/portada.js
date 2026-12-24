@@ -27,7 +27,7 @@ function best(s) { // las más especiales de una expansión, con imagen
 function setTile(s, extra = '') { return `<button class="exp" data-a="album" data-v="${esc(s.id)}"><span class="exl">${logo(s)}</span><strong>${esc(s.es)}</strong><span class="dim num">${esc((extra ? [s.ab, s.d.slice(0, 4)] : [s.ab, s.n ? s.n + ' cartas' : '']).filter(Boolean).join(' · '))}</span>${extra}</button>`; }
 function setHead(s, got, total) { // portada de una expansión
   const b = best(s), pc = total ? got / total * 100 : 0;
-  return `<section class="sethd"${b[0] ? tint(b[0].id) : ''}><button data-a="fset" data-v="">‹ Expansiones</button><div class="setid"><span class="exl">${logo(s)}</span><div><h1>${esc(s.es)}</h1>${s.ja && s.en !== s.es ? `<p class="dim" lang="ja">${esc(s.en)}</p>` : ''}<p class="num">${esc([s.ab, s.d && fecha(s.d)].filter(Boolean).join(' · '))}</p></div></div><p class="num"><b>Tienes ${got} de ${total}</b>${got ? ` · ${pc < 1 ? 'menos de 1' : Math.floor(pc)}%` : ''}</p><div class="bar2"><i style="width:${got ? Math.max(1.5, pc) : 0}%"></i></div></section>${b.length > 3 ? `<h2>Las más especiales</h2>${shelf(b.map(c => ({ c: c.id, g: M.g })), x => { const c = byId.get(x.c); return `<span class="ln">${sym(c)}${esc(rarOf(c))}</span>`; })}<h2>Todas las cartas</h2>` : ''}`;
+  return `<section class="sethd"${b[0] ? tint(b[0].id) : ''}><button data-a="fset" data-v="">‹ Expansiones</button><div class="setid"><span class="exl">${logo(s)}</span><div><h1>${esc(s.es)}</h1>${s.ja && s.en !== s.es ? `<p class="dim" lang="ja">${esc(s.en)}</p>` : ''}<p class="num">${esc([s.ab, s.d && fecha(s.d)].filter(Boolean).join(' · '))}</p></div></div><p class="num"><b>Tienes ${got} de ${total}</b>${got ? ` · ${pc < 1 ? 'menos de 1' : Math.floor(pc)}%` : ''}</p><div class="bar2"><i style="width:${got ? Math.max(1.5, pc) : 0}%"></i></div>${goalBtn(s)}</section>${b.length > 3 ? `<h2>Las más especiales</h2>${shelf(b.map(c => ({ c: c.id, g: M.g })), x => { const c = byId.get(x.c); return `<span class="ln">${sym(c)}${esc(rarOf(c))}</span>`; })}<h2>Todas las cartas</h2>` : ''}`;
 }
 const typeDots = (a, on, only) => `<div class="tys" role="group" aria-label="Tipo de carta">${Object.keys(TINT).filter(t => !only || only.has(t)).map(t => `<button data-a="${a}" data-v="${t}" class="${on === t ? 'on' : ''}" aria-pressed="${on === t}" style="--t:${TINT[t]}"><i></i>${TYPE[t]}</button>`).join('')}</div>`;
 
@@ -51,6 +51,7 @@ function homeHtml() {
   <div class="htx">${top.length ? `<p>Mi colección</p><h1 class="num">${money(total)}</h1><p class="num">${units(items)} cartas, ${items.length} distintas</p><button data-a="go" data-v="cards:cards">Ver mis cartas</button>` : `<h1>Empieza tu colección</h1><p>Muestra una carta a la cámara o escribe su nombre. El precio aparece solo.</p><button class="pri" data-a="scan">Escanear mi primera carta</button>`}</div></section>
   <div class="quick">${quick.map(([i, t, a, p]) => `<button ${a} class="${p ? 'pri' : ''}">${ic(i)}<span>${t}</span></button>`).join('')}</div>
   ${newsHtml()}
+  ${goalsHtml()}
   ${last.length ? `<h2>Últimas que agregaste</h2>${shelf(last, x => `<b class="num">${money(price(x.c, x.v, x.g))}</b>`)}` : ''}
   ${top.length ? `<h2>Cómo va el valor</h2>${chart(total)}${movers(items)}` : ''}${homeMap()}`;
 }
