@@ -190,3 +190,16 @@ select{padding-inline:10px 4px;text-overflow:ellipsis}.two>.full{flex-basis:100%
 nav button{align-items:center;align-content:center}
 .bars>div{grid-template-rows:1fr auto;padding-top:20px}.bars i{position:relative;font-style:normal}.bars b{position:absolute;inset:auto -20px 100%;font-size:13px;font-weight:400;padding-bottom:2px}
 .row>.t+span.num:not(.tag){min-width:58px;text-align:end}.row>.t+span.num+b{min-width:44px;text-align:end}
+/* modo partida */
+#duel{width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--bg);color:var(--ink);overflow:hidden}#duel[open]{display:flex;flex-direction:column}
+.dut{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:var(--blue);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}.dut>:first-child{justify-self:start;background:#ffffff26}.dut select{width:auto;justify-self:end;background:#ffffff26;border:0;color:#fff}.dut option{color:#141b33;background:#fff}
+#dutime{background:none;color:#fff;display:grid;justify-items:center;padding:0 14px;min-width:130px}#dutime b{font-size:32px;line-height:1.1}#dutime span{font-size:13px;text-decoration:underline}#dutime.low b{color:var(--yel)}#dutime.over{background:#c62b32}
+.dub{flex:1;overflow-y:auto;padding:12px;width:100%;max-width:1000px;margin:auto;overscroll-behavior:contain}.dub.log{border-radius:0;background:none;align-content:start}.dub h2{margin:0;font-size:18px}.dub.log button:not(.on,.w,.l,.d),.dub.log .seg{background:var(--soft)}.dub.log .seg button:not(.on){background:none}
+.duw,.dus,.duc{display:grid;gap:8px}.duw{gap:12px}.dus,.duc{background:var(--soft);border-radius:16px;padding:10px 12px}.dub .note{margin:12px 0 0}.duc{margin-top:12px}.dus button,.duc button{background:var(--bg)}
+.duh{display:flex;align-items:center;gap:10px}.duh h2{flex:1}.duh .tag{background:var(--bg)}.duh button{font-size:14px;padding:4px 10px}
+.dup{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.dup button{padding:0;min-height:46px;border-radius:7px;border:2px dashed var(--line);background:none}.dup .on{border:2px solid light-dark(#fff,#0c1326);outline:2px solid var(--blue);outline-offset:-1px;background:radial-gradient(circle,#fff 0 5px,#141b33 5px 7px,#0000 7px),linear-gradient(#d8353c 48%,#141b33 48% 52%,#fff 52%)}
+.dud{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.dud button{padding:4px 0;display:grid;justify-items:center;line-height:1.15;min-height:50px}.dud b{font-size:19px}.dud span{font-size:12px;font-weight:500}.dud .hit b{color:var(--loss)}.dud .on{background:var(--blue);color:#fff}.dud .on b{color:#fff}
+.dua{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.dua button{font-size:19px;min-height:50px;padding:4px}.duc button:disabled{opacity:.45}
+.duf{display:flex;align-items:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);width:100%;max-width:1000px;margin:0 auto}.duf output{flex:1;text-align:center;font-weight:700;font-size:18px}.duf>button:only-child{flex:1}
+@media(min-width:700px),(orientation:landscape){.duw{grid-template-columns:1fr 1fr}}
+#duel :focus-visible{outline-offset:1px}#duel #toast{bottom:calc(76px + env(safe-area-inset-bottom))}

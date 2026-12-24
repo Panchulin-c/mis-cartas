@@ -672,11 +672,15 @@ function deckStat(d) { // cuenta como tuya cualquier edición con el mismo nombr
 const TK = { liga: 'Liga', chal: 'League Challenge', cup: 'League Cup', pre: 'Prerelease', reg: 'Regional', esp: 'Evento especial', int: 'Internacional', mun: 'Mundial', net: 'En línea', otro: 'Otro' };
 const gv = { sub: 'log', id: '', f: { on: 'all', t: 'all', deck: '' } };
 const deckOf = x => recs.get(x.deck)?.name || (x.tour && recs.get(x.tour)?.dname) || x.dname || 'Mazo sin anotar', wlt = r => `${r.w}-${r.l}-${r.t}`, isBye = x => x.opp === 'Bye';
-function logPanel(games) { // rival, turno y resultado: lo usan las partidas sueltas y las rondas de un torneo
+function oppList(games) {
   const seen = new Map(); for (const x of games) if (!isBye(x)) seen.set(x.opp, (seen.get(x.opp) || 0) + 1);
   const opps = [...seen].filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
   for (const d of metaAll()) if (opps.length < 12 && !opps.some(o => norm(o) === norm(d.name))) opps.push(d.name); // rivales más comunes hoy
-  return `<label>Mazo rival<input id="opp" value="${esc(g.opp)}" placeholder="Escribe o toca uno" autocomplete="off"></label>
+  return opps;
+}
+function logPanel(games) { // rival, turno y resultado: lo usan las partidas sueltas y las rondas de un torneo
+  const opps = oppList(games);
+  return `<button class="pri" data-a="duel">${du?.on ? 'Seguir la partida en juego' : 'Modo partida: reloj, premios y daño'}</button><label>Mazo rival<input id="opp" value="${esc(g.opp)}" placeholder="Escribe o toca uno" autocomplete="off"></label>
     ${opps.length ? `<div class="chips">${opps.map(o => `<button data-a="opp" data-v="${esc(o)}" class="${o === g.opp ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>` : ''}
     <div class="seg"><button data-a="first" data-v="1" class="${g.first === true ? 'on' : ''}">Partí primero</button><button data-a="first" data-v="0" class="${g.first === false ? 'on' : ''}">Partí segundo</button></div>
     <div class="res"><button class="w" data-a="game" data-v="W">Gané</button><button class="l" data-a="game" data-v="L">Perdí</button><button class="d" data-a="game" data-v="T">Empate</button></div>`;
@@ -732,6 +736,53 @@ const TOUR = {
   ics: e => { const l = e.id ? [recs.get(e.id)] : plans(); download(e.id ? 'torneo.ics' : 'mis-torneos.ics', 'text/calendar;charset=utf-8', icsOf(l)); },
   bye: () => { g.opp = 'Bye'; g.first = null; ACT.game({ v: 'W' }); },
 };
+/* ---------- modo partida: reloj, premios, daño y moneda ---------- */
+// Se guarda en este equipo (localStorage) para seguir si se cierra la app. Lado 0: yo, lado 1: rival. s: juegos ganados (al mejor de 3).
+let du = (() => { try { return JSON.parse(ls.get('duel')); } catch { return null; } })(), duT = 0, duLock = null, duPan = false, duSure = false, duRnd = '', duAc = null;
+const board = () => ({ p: [6, 6], d: [Array(9).fill(0), Array(9).fill(0)], sel: [1, 0] }), newDu = () => ({ on: true, tour: gv.sub === 'tour' ? gv.id : '', deck: g.deck, opp: g.opp, first: g.first, min: +ls.get('dumin') || 50, end: 0, left: (+ls.get('dumin') || 50) * 6e4, rang: false, s: [0, 0], n: [5, 5], ...board() });
+const saveDu = () => ls.set('duel', JSON.stringify(du)), left = () => du.end ? du.end - Date.now() : du.left, clock = ms => { const t = Math.abs(ms < 0 ? Math.floor(-ms / 1000) : Math.ceil(ms / 1000)); return `${ms <= -1000 ? '+' : ''}${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const awake = async () => { try { duLock = await navigator.wakeLock?.request('screen'); } catch {} }; // la pantalla no se apaga mientras juegas
+function beep() { try { for (const i of [0, 1, 2]) { const o = duAc.createOscillator(), v = duAc.createGain(), t = duAc.currentTime + i * .45; o.frequency.value = 880; v.gain.setValueAtTime(.3, t); v.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(v).connect(duAc.destination); o.start(t); o.stop(t + .36); } } catch {} }
+function tickDu() {
+  const b = $('#dutime'); if (!b || !du) return; const ms = left(); b.querySelector('b').textContent = clock(ms); b.classList.toggle('low', ms <= 3e5 && ms > 0); b.classList.toggle('over', ms <= 0);
+  if (ms <= 0 && du.end && !du.rang) { du.rang = true; saveDu(); beep(); navigator.vibrate?.([300, 150, 300, 150, 300]); }
+}
+function drawDu() {
+  const T = du.tour && recs.get(du.tour), who = ['Yo', 'Rival'], slot = i => i ? `Banca ${i}` : 'Activo', [ss, si] = du.sel, out = du.p.findIndex(x => !x), b = $('#duel .dub'), y = b?.scrollTop || 0;
+  const side = k => `<section class="dus" aria-label="${who[k]}"><div class="duh"><h2>${who[k]}</h2>${du.s[0] + du.s[1] ? `<span class="tag num">${du.s[k]} ${du.s[k] === 1 ? 'juego' : 'juegos'}</span>` : ''}<span class="dim">Premios <b class="num">${du.p[k]}</b></span><button data-a="dubench" data-v="${k}">Banca de ${du.n[k]}</button></div>
+    <div class="dup">${Array.from({ length: 6 }, (_, i) => `<button data-a="duprize" data-s="${k}" data-i="${i}" class="${i < du.p[k] ? 'on' : ''}" aria-label="${i < du.p[k] ? `Dejar ${i} ${i === 1 ? 'premio' : 'premios'}` : `Volver a ${i + 1} ${i ? 'premios' : 'premio'}`}"></button>`).join('')}</div>
+    <div class="dud">${Array.from({ length: du.n[k] + 1 }, (_, i) => `<button data-a="dusel" data-s="${k}" data-i="${i}" class="${ss === k && si === i ? 'on' : ''}${du.d[k][i] ? ' hit' : ''}" aria-pressed="${ss === k && si === i}" aria-label="${who[k]}, ${slot(i)}, ${du.d[k][i]} de daño"><b class="num">${du.d[k][i]}</b><span>${i || 'Activo'}</span></button>`).join('')}</div></section>`;
+  const panel = () => `<div class="dub log"><h2>Este juego</h2><p class="dim">Si juegan al mejor de tres, marca quién ganó y sigue con el próximo. El reloj no se detiene.</p><div class="two"><button data-a="dugame" data-v="0">Gané este juego</button><button data-a="dugame" data-v="1">Perdí este juego</button></div>
+    <h2>Terminó la partida${du.s[0] + du.s[1] ? ` (${du.s[0]}-${du.s[1]})` : ''}</h2><p class="dim">${esc(T && !T.del ? `Se anota en ${T.name}, ronda ${roundsOf(T.id).length + 1}.` : `Se anota con ${recs.get(du.deck)?.name || 'tu mazo'}.`)}</p>
+    <label>Mazo rival<input id="dopp" value="${esc(du.opp)}" placeholder="Escribe o toca uno" autocomplete="off"></label><div class="chips">${oppList(all('game')).map(o => `<button data-a="duopp" data-v="${esc(o)}" class="${norm(o) === norm(du.opp) ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>
+    <div class="seg"><button data-a="dufirst" data-v="1" class="${du.first === true ? 'on' : ''}">Partí primero</button><button data-a="dufirst" data-v="0" class="${du.first === false ? 'on' : ''}">Partí segundo</button></div>
+    <div class="res"><button class="w" data-a="duend" data-v="W">Gané</button><button class="l" data-a="duend" data-v="L">Perdí</button><button class="d" data-a="duend" data-v="T">Empate</button></div>
+    <button class="loss" data-a="dureset">${duSure ? 'Toca otra vez para borrarla' : 'Borrar esta partida sin anotarla'}</button></div><div class="duf"><button data-a="dupanel">Volver al juego</button></div>`;
+  const mins = [...new Set([25, 30, 40, 50, 60, 75, du.min])].sort((a, b) => a - b);
+  $('#duel').innerHTML = `<div class="dut"><button data-a="duclose">Salir</button><button id="dutime" data-a="dutime" aria-label="${du.end ? 'Pausar' : 'Iniciar'} el reloj"><b class="num">${clock(left())}</b><span>${du.end ? 'Pausar' : du.left === du.min * 6e4 ? 'Iniciar' : 'Seguir'}</span></button><select id="dumin" aria-label="Duración">${mins.map(m => `<option value="${m}"${m === du.min ? ' selected' : ''}>${m} min</option>`).join('')}</select></div>
+  ${duPan ? panel() : `<div class="dub"><div class="duw">${side(1)}${side(0)}</div>
+    ${out >= 0 ? `<div class="note"><span>${out ? 'Tu rival sacó' : 'Sacaste'} todos los premios.</span><button data-a="dugame" data-v="${out}">Próximo juego</button></div>` : ''}
+    <div class="duc"><p><b>${who[ss]}, ${slot(si).toLowerCase()}</b> <span class="num">${du.d[ss][si]} de daño</span></p><div class="dua">${[-10, 10, 50, 100].map(n => `<button data-a="dudmg" data-v="${n}">${n < 0 ? '−' : '+'}${Math.abs(n)}</button>`).join('')}</div><div class="two"><button data-a="duswap"${si ? '' : ' disabled'}>Pasar a activo</button><button data-a="duko">Debilitado</button></div></div></div>
+  <div class="duf"><button data-a="durnd" data-v="coin">Moneda</button><button data-a="durnd" data-v="die">Dado</button><output aria-live="polite">${duRnd}</output><button class="pri" data-a="dupanel">Terminar</button></div>`}`;
+  const n = $('#duel .dub'); if (n) n.scrollTop = y; tickDu();
+}
+const du2 = f => e => { f(e); saveDu(); drawDu(); };
+const DUEL = {
+  duel: () => { if (!du?.on) du = newDu(); saveDu(); duPan = duSure = false; duRnd = ''; drawDu(); $('#duel').showModal(); $('#dutime').focus(); awake(); clearInterval(duT); duT = setInterval(tickDu, 250); },
+  duclose: () => $('#duel').close(), dupanel: () => { duPan = !duPan; duSure = false; drawDu(); $('#duel .dub').scrollTop = 0; },
+  dutime: du2(() => { try { duAc ||= new AudioContext(); duAc.resume(); } catch {} if (du.end) { du.left = left(); du.end = 0; } else du.end = Date.now() + du.left; ls.set('dumin', du.min); }),
+  duprize: du2(e => { const k = +e.s, i = +e.i; du.p[k] = i < du.p[k] ? i : i + 1; }), dusel: du2(e => { du.sel = [+e.s, +e.i]; }), dubench: du2(e => { const k = +e.v; du.n[k] = du.n[k] === 5 ? 8 : 5; if (du.n[k] === 5) { du.d[k].fill(0, 6); if (du.sel[0] === k && du.sel[1] > 5) du.sel[1] = 0; } }),
+  dudmg: du2(e => { const [k, i] = du.sel; du.d[k][i] = Math.min(990, Math.max(0, du.d[k][i] + +e.v)); }), duko: du2(() => { const [k, i] = du.sel; du.d[k][i] = 0; }), duswap: du2(() => { const [k, i] = du.sel, d = du.d[k]; [d[0], d[i]] = [d[i], d[0]]; du.sel = [k, 0]; }),
+  durnd: e => { const n = crypto.getRandomValues(new Uint32Array(1))[0]; duRnd = e.v === 'coin' ? n % 2 ? 'Cara' : 'Sello' : `Dado: ${n % 6 + 1}`; navigator.vibrate?.(12); const o = $('#duel output'); o.textContent = duRnd; if (!calm()) o.animate([{ transform: 'rotateX(720deg) scale(.7)', opacity: .3 }, { transform: 'none', opacity: 1 }], 380); },
+  dugame: du2(e => { du.s[+e.v]++; Object.assign(du, board()); du.first = null; duPan = false; }), duopp: du2(e => { du.opp = du.opp === e.v ? '' : e.v; }), dufirst: du2(e => { const v = e.v === '1'; du.first = du.first === v ? null : v; }),
+  dureset: () => { if (!duSure) { duSure = true; drawDu(); return; } du = null; ls.set('duel', 'null'); $('#duel').close(); toast('Partida borrada'); },
+  duend: e => {
+    const x = du, T = x.tour && recs.get(x.tour); du = null; ls.set('duel', 'null'); $('#duel').close();
+    tab = 'games'; ls.set('tab', tab); gv.sub = T && !T.del ? 'tour' : 'log'; gv.id = gv.sub === 'tour' ? T.id : ''; if (!gv.id && recs.get(x.deck) && !recs.get(x.deck).del) g.deck = x.deck;
+    g.opp = x.opp; g.first = x.first; ACT.game({ v: e.v, note: x.s[0] + x.s[1] ? `Juegos ${x.s[0]}-${x.s[1]}` : '' });
+  },
+};
+
 /* ---------- calendario: mis torneos agendados y los oficiales (docs/calendario.json) ---------- */
 let evs = { ev: [] };
 const kal = { m: today().slice(0, 7), d: '', z: ls.get('calz') || 'lat' }, LAT = 'AR BO BR CL CO CR CU DO EC GT HN MX NI PA PE PR PY SV UY VE'.split(' ');
@@ -964,7 +1015,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=18');
+    scan.w = new Worker('escaner.js?v=19');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1117,7 +1168,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { const go = () => { if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1172,7 +1223,7 @@ const ACT = {
   first: e => { const v = e.v === '1'; g.first = g.first === v ? null : v; render(); },
   game: e => {
     const typed = g.opp.trim(), known = all('game').find(x => norm(x.opp) === norm(typed)), T = tab === 'games' && gv.sub === 'tour' && recs.get(gv.id);
-    const r = { id: uid(), type: 'game', deck: T ? T.deck : g.deck, opp: known?.opp || typed, res: e.v, first: g.first, date: T ? T.date : today(), note: '', ...T ? { tour: T.id, rd: Math.max(0, ...roundsOf(T.id).map(x => x.rd || 0)) + 1 } : {} };
+    const r = { id: uid(), type: 'game', deck: T ? T.deck : g.deck, opp: known?.opp || typed, res: e.v, first: g.first, date: T ? T.date : today(), note: e.note || '', ...T ? { tour: T.id, rd: Math.max(0, ...roundsOf(T.id).map(x => x.rd || 0)) + 1 } : {} };
     g.first = null; g.opp = ''; document.activeElement?.blur(); put(r, `${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[e.v]}${r.opp ? ' contra ' + r.opp : ''}`);
   },
   gedit: e => {
@@ -1220,6 +1271,8 @@ function fly(b, c) { // la carta agregada vuela a tu colección
 }
 function pop(c) { if (!calm()) for (const q of document.querySelectorAll(`[data-c="${CSS.escape(c)}"] .q`)) q.animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
 addEventListener('online', () => { wait = 0; sync(); });
+$('#duel').addEventListener('close', () => { clearInterval(duT); duLock?.release?.().catch(() => {}); duLock = null; duPan = false; render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#duel').open) awake(); });
 $('#scan').addEventListener('close', () => { if (scan.on) closeScan(); });
 $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) cur = null; }); // el evento llega tarde: puede haber otra hoja ya abierta
 document.addEventListener('input', e => {
@@ -1228,6 +1281,7 @@ document.addEventListener('input', e => {
   else if (t.dataset.pick) { cur.q[t.dataset.pick] = t.value; $('#pick-' + t.dataset.pick).innerHTML = picks(t.dataset.pick); }
   else if (t.id === 'pkq') { bk.q = t.value; $('#pkl').innerHTML = pickList(); }
   else if (t.id === 'cash') cur.auto = false;
+  else if (t.id === 'dopp') { du.opp = t.value; saveDu(); for (const b of document.querySelectorAll('[data-a=duopp]')) { b.classList.toggle('on', norm(b.dataset.v) === norm(t.value)); b.hidden = !norm(b.dataset.v).includes(norm(t.value)); } }
   else if (t.id === 'opp') { g.opp = t.value; for (const b of document.querySelectorAll('[data-a=opp]')) { b.classList.toggle('on', norm(b.dataset.v) === norm(t.value)); b.hidden = !norm(b.dataset.v).includes(norm(t.value)); } }
 });
 document.addEventListener('change', e => {
@@ -1241,6 +1295,7 @@ document.addEventListener('change', e => {
   if (id === 'boxall' && v !== '-') { const from = bk.box === 'main' ? '' : bk.box, P = places(), l = from ? P.boxes.get(from) : P.rest; putAll([...from ? l.map(x => ({ ...recs.get(`loc:${from}:${x.c}#${x.s}`), del: 1 })) : [], ...l.flatMap(x => toBox(x.c, x.s, x.q, v))], `Todo pasó a ${boxName(v)}`); }
   if (e.target.dataset.to !== undefined && v !== '-') moveTo(cur.c, sk({ c: cur.c, v: cur.v, g: isJa(cur.c) ? 'ja' : cur.g, k: cur.kd }), e.target.dataset.to, e.target.dataset.i, v);
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
+  if (id === 'dumin') { const k = (+v - du.min) * 6e4; du.min = +v; if (du.end) du.end += k; else du.left += k; du.rang = left() <= 0; saveDu(); tickDu(); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }
   if (id === 'tdeck') { $('#tdnl').hidden = !!v; if (!v) $('#tdn').focus(); }
@@ -1272,7 +1327,7 @@ document.addEventListener('error', e => { // sin imagen: muestra el nombre
 }, true);
 let undo = null, toastT;
 function toast(msg, fn) {
-  const t = $('#toast'), host = $('#scan').open ? $('#scan') : $('#sheet').open ? $('#sheet') : document.body; host.append(t); // dentro del diálogo para quedar encima
+  const t = $('#toast'), host = $('#duel').open ? $('#duel') : $('#scan').open ? $('#scan') : $('#sheet').open ? $('#sheet') : document.body; host.append(t); // dentro del diálogo para quedar encima
   undo = fn || null; t.innerHTML = `<span>${esc(msg)}</span>${fn ? '<button data-a="undo">Deshacer</button>' : '<span></span>'}`; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000);
 }
