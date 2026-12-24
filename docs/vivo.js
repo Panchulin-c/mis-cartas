@@ -2,28 +2,33 @@
 /* App viva: fotos que no se rinden, redibujado sin parpadeo, datos y versión siempre al día. Se carga antes que app.js. */
 
 /* ---------- fotos ---------- */
-const seenImg = new Set(); // ya cargadas en esta visita: no vuelven a mostrar la espera
+const badImg = new Set(), seenImg = new Set(); // ya cargadas en esta visita: no vuelven a mostrar la espera
 function picNext(i) { // la foto falló: prueba otro idioma, la tienda, la carta gemela y al final reintenta la primera
-  const id = i.dataset.p, c = byId.get(id); if (!c || navigator.onLine === false) return false; const hi = /high\.webp|1000x1000/.test(i.src), tried = i.tr ||= [], src = i.getAttribute('src'); if (!tried.includes(src)) tried.push(src);
-  const of = x => { if (!x || isOwn(x.id)) return []; const l = x.f && x.set.p ? (x.set.ja ? ['ja'] : ['es', 'en', 'pt'].filter(g => x.f & LBIT[g])).map(g => `https://assets.tcgdex.net/${g}/${x.set.p}/${x.l}/${hi ? 'high' : 'low'}.webp`) : []; if (extra[x.id]) l.push(`https://tcgplayer-cdn.tcgplayer.com/product/${+extra[x.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`); return l; };
+  const id = i.dataset.p, c = byId.get(id); if (!c || navigator.onLine === false) return false; const hi = /high\.webp|1000x1000/.test(i.src), tried = i.tr ||= [], src = i.getAttribute('src'); if (!tried.includes(src)) tried.push(src); if (i.re || extra[id]) badImg.add(src);
+  const of = x => { if (!x || isOwn(x.id)) return []; const l = x.f && x.set.p ? (x.set.ja ? ['ja'] : ['es', 'en', 'pt'].filter(g => x.f & LBIT[g])).map(g => `https://assets.tcgdex.net/${g}/${x.set.p}/${x.l}/${hi ? 'high' : 'low'}.webp`) : []; if (extra[x.id]) l.unshift(`https://tcgplayer-cdn.tcgplayer.com/product/${+extra[x.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`); return l; };
   const n = [...of(c), ...of(byId.get(c.tw || (!c.set.ja && jaOf.get(id)?.[0]) || ''))].find(u => !tried.includes(u));
   if (n) { i.src = n; if (!i.parentNode.querySelector('.ref') && !(extra[id] && n.includes(`/${+extra[id]}_in_`))) i.insertAdjacentHTML('afterend', '<i class="ref">Imagen de referencia</i>'); return true; }
   if (i.re) return false; i.re = 1; setTimeout(() => { if (!i.isConnected) return; if (tried.length > 1) i.parentNode.querySelector('.ref')?.remove(); i.src = tried[0] + (tried[0].includes('?') ? '&' : '?') + 'r=1'; }, 2500); return true;
 }
-document.addEventListener('load', e => { const i = e.target; if (i?.tagName !== 'IMG' || !i.closest('.pic')) return; seenImg.add(i.getAttribute('src')); if (i.classList.contains('ld')) { i.removeAttribute('class'); if (!calm()) i.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); } }, true);
+document.addEventListener('load', e => { const i = e.target; if (i?.tagName !== 'IMG' || !i.closest('.pic')) return; seenImg.add(i.getAttribute('src')); if (i.style.background) i.style.background = ''; if (i.classList.contains('ld')) { i.removeAttribute('class'); if (!calm()) i.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); } }, true);
 
 /* ---------- redibujar sin parpadeo ---------- */
 const imgKey = i => `${i.getAttribute('src')}|${i.getAttribute('srcset') || ''}|${i.dataset.p || ''}`, STRIPS = '.shelf,.strip,.gdq,.sgs';
-function swapMain(h, soft) { // conserva las fotos ya cargadas y, si es el mismo lugar, el avance de las filas
-  const m = $('#main'), old = new Map(), pos = soft ? [...m.querySelectorAll(STRIPS)].map(x => x.scrollLeft) : [];
+function keepIn(m, h) { // cambia el contenido sin volver a cargar las fotos que ya estaban
+  const old = new Map();
   for (const i of m.querySelectorAll('.pic img')) if (i.complete && i.naturalWidth && !i.tr) { const k = imgKey(i); (old.get(k) || old.set(k, []).get(k)).push(i); }
   m.innerHTML = h; if (old.size) for (const i of m.querySelectorAll('.pic img')) { const o = old.get(imgKey(i))?.pop(); if (o) i.replaceWith(o); }
+}
+const lowBg = (u, hi) => { const l = hi === 1 && u.includes('/high.webp') && !seenImg.has(u) && u.replace('/high.webp', '/low.webp'); return l && seenImg.has(l) ? ` style="background:url('${esc(l)}') center/100% 100%"` : ''; }; // mientras llega la grande, se ve la chica
+function swapMain(h, soft) { // conserva las fotos ya cargadas y, si es el mismo lugar, el avance de las filas
+  const m = $('#main'), pos = soft ? [...m.querySelectorAll(STRIPS)].map(x => x.scrollLeft) : [];
+  keepIn(m, h);
   if (soft) m.querySelectorAll(STRIPS).forEach((x, n) => { if (pos[n]) x.scrollLeft = pos[n]; });
 }
 let lastTab = '', entT = 0;
 function afterMain() { // entrada al cambiar de sección, contador del valor y estado de los datos
   const m = $('#main'); if (tab !== lastTab) { if (lastTab && !calm()) { m.classList.add('ent'); clearTimeout(entT); entT = setTimeout(() => m.classList.remove('ent'), 650); } lastTab = tab; }
-  countUp(); drawFresh();
+  countUp(); drawFresh(); watchMore();
 }
 
 /* ---------- el valor se mueve cuando cambia ---------- */

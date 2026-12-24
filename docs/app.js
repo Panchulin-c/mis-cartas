@@ -296,13 +296,14 @@ function imgUrl(c, hi, g, v) {
   if (c && (!c.f || !c.set.p) && extra[c.id]) return `https://tcgplayer-cdn.tcgplayer.com/product/${+extra[c.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`;
   if (!c?.f || !c.set.p) return '';
   const k = c.set.ja ? 'ja' : [g, 'es', 'en', 'pt'].find(x => c.f & LBIT[x]);
-  return `https://assets.tcgdex.net/${k}/${c.set.p}/${c.l}/${hi ? 'high' : 'low'}.webp`;
+  const u = `https://assets.tcgdex.net/${k}/${c.set.p}/${c.l}/`; if (extra[c.id] && (badImg.has(u + 'low.webp') || badImg.has(u + 'high.webp'))) return `https://tcgplayer-cdn.tcgplayer.com/product/${+extra[c.id]}_in_${hi ? '1000x1000' : '200x200'}.jpg`; // ya se vio que no existe
+  return `${u}${hi ? 'high' : 'low'}.webp`;
 }
 function pic(id, hi, g, v) {
   const c = byId.get(id), other = c?.tw || (c && !c.set.ja && jaOf.get(id)?.[0]), own = imgUrl(c, hi, g, v), u = own || imgUrl(byId.get(other), hi, g);
   if (!u) return `<div class="pic"${tint(id)}><div class="ph">${esc(nameOf(id))}<br>${esc(c ? code(c) : '')}</div></div>`;
   const set = hi === 2 && u.includes('/high.webp') ? ` srcset="${esc(u.replace('/high.webp', '/low.webp'))} 245w, ${esc(u)} 600w" sizes="(min-width:800px) 170px, 44vw"` : '';
-  return `<div class="pic"${hi === 2 ? tint(id) : ''}><img${seenImg.has(set ? u.replace('/high.webp', '/low.webp') : u) ? '' : ' class="ld"'} data-p="${esc(id)}" loading="lazy" src="${esc(set ? u.replace('/high.webp', '/low.webp') : u)}"${set} alt="${esc(nameOf(id))}">${own ? '' : `<i class="ref">Imagen en ${c.set.ja ? 'otro idioma' : 'japonés'}</i>`}</div>`;
+  return `<div class="pic"${hi === 2 ? tint(id) : ''}><img${seenImg.has(set ? u.replace('/high.webp', '/low.webp') : u) ? '' : ' class="ld"'} data-p="${esc(id)}" loading="lazy" src="${esc(set ? u.replace('/high.webp', '/low.webp') : u)}"${set} alt="${esc(nameOf(id))}"${lowBg(u, hi)}>${own ? '' : `<i class="ref">Imagen en ${c.set.ja ? 'otro idioma' : 'japonés'}</i>`}</div>`;
 }
 
 /* ---------- stock y precios ---------- */
@@ -961,8 +962,8 @@ const META = {
 
 /* ---------- hojas ---------- */
 let cur = null; // qué muestra la hoja: {k:'card'|'mov'|'deck'...}
-function sheet(html) { const d = $('#sheet'), y = d.scrollTop, was = d.open; $('#body').innerHTML = html; if (!was) d.showModal(); d.scrollTop = was ? y : 0; }
-function close() { cur = null; $('#sheet').close(); }
+function sheet(html) { const d = $('#sheet'), y = d.scrollTop, was = d.open; keepIn($('#body'), html); cardExtra(); if (!was) d.showModal(); d.scrollTop = was ? y : 0; }
+function close() { const f = backFly(); cur = null; $('#sheet').close(); f?.(); }
 const head = t => `<div class="head"><h1>${esc(t)}</h1>${ibtn('close', 'x', 'Cerrar')}</div>`;
 const stepper = (a, q, x = '') => `<div class="step"><button data-a="${a}" data-d="-1" ${x} aria-label="Quitar una">−</button><b class="num">${q}</b><button data-a="${a}" data-d="1" ${x} aria-label="Agregar una">+</button></div>`;
 
@@ -1144,7 +1145,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=47');
+    scan.w = new Worker('escaner.js?v=48');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1364,7 +1365,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1372,7 +1373,7 @@ const ACT = {
   scan: e => { if (cur?.k === 'mov') pull(); openScan(e.s || ''); }, scanclose: closeScan, scanadd: e => scanAdd(e.c), scanver: e => scanVer(e.c, e.v), scanstaff: e => scanStaff(e.c),
   torch: () => { const t = scan.st?.getVideoTracks()[0]; scan.light = !scan.light; t?.applyConstraints({ advanced: [{ torch: scan.light }] }).catch(() => {}); }, more: () => { limit += 240; render(); },
   tap: (e, b) => { if (+e.d > 0) fly(b, e.c); tap(e.c, e.st, +e.d); if (+e.d > 0) pop(e.c); if (sug.on) showSug(true); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); },
-  card: e => openCard(e.c, e.st, e.g),
+  card: cardFrom,
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
   watch: e => { put({ id: 'watch:' + tmKey(e.c, e.v), type: 'watch', c: e.c, v: e.v || '' }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
   savemp: () => {
@@ -1540,7 +1541,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
   Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig;
   const c = K.catalog; if (c) useCatalog(c);
-  start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2(); if (urlKey && iosWeb()) installSheet();
+  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);
