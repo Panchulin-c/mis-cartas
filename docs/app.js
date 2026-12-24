@@ -915,6 +915,7 @@ function statsHtml() {
   ${!L.length && !T.length ? empty('No hay partidas con estos filtros.') : `${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>ganadas en ${t.n} ${t.n === 1 ? 'partida' : 'partidas'}<br><span class="dim num">${t.w} ganadas, ${t.l} perdidas, ${t.t} empates${L.some(x => !x.id) ? '' : streak(L)}</span></p></div>` : ''}
   ${T.length ? `<div class="stats">${tile(T.length, T.length === 1 ? 'torneo jugado' : 'torneos jugados')}${top ? tile(posTxt(top), `mejor puesto, ${esc(top.name)}`) : ''}${top ? tile(T.filter(r => r.pos && r.pos <= 8).length, 'veces en top 8') : ''}${pts ? tile(pts, 'puntos ganados') : ''}${cash != null ? tile(money(Math.abs(cash)), cash < 0 ? 'gastado, descontando premios' : 'ganado, descontando inscripciones') : ''}</div>` : ''}
   ${hi && hi !== lo ? `<div class="stats">${tile(esc(hi.k), `tu mejor cruce, ${hi.r.pct}% en ${hi.r.n}`)}${tile(esc(lo.k), `el que más te cuesta, ${lo.r.pct}% en ${lo.r.n}`)}</div>` : ''}
+  ${habitsHtml(L)}
   ${ms.filter(m => m.r.n).length > 1 ? `<h2>Porcentaje ganado por mes</h2><div class="bars" role="img" aria-label="${esc(ms.filter(m => m.r.n).map(m => `${m.t} ${m.r.pct}% de ${m.r.n}`).join(', '))}">${ms.map(m => `<div title="${esc(m.t)}: ${m.r.n ? `${m.r.pct}%, ${wlt(m.r)}` : 'sin partidas'}"><i style="height:${m.r.n ? Math.max(3, m.r.pct) : 0}%"><b class="num">${m.r.n ? m.r.pct + '%' : ''}</b></i><span class="dim">${esc(m.t)}<br>${m.r.n || '–'}</span></div>`).join('')}</div><p class="dim">Abajo, cuántas partidas jugaste cada mes.</p>` : ''}
   <div class="cols"><section><h2>Por mazo</h2>${decks.map(d => { const l = T.filter(r => deckOf(r) === d.k); return row(d.k, d.r, l.length ? [cnt(l.length), best(l)].filter(Boolean).join(' · ') : ''); }).join('')}${extra.map(k => { const l = T.filter(r => deckOf(r) === k); return row(k, tally([]), [cnt(l.length), best(l)].filter(Boolean).join(' · ')); }).join('')}
   ${t1.n + t2.n ? `<h2>Según quién parte</h2>${t1.n ? row('Partiendo primero', t1) : ''}${t2.n ? row('Partiendo segundo', t2) : ''}` : ''}</section>
@@ -1136,7 +1137,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=27');
+    scan.w = new Worker('escaner.js?v=28');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1356,7 +1357,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   hand: () => { pull(); deal(); }, deal: () => deal(), draw: () => { cur.h.n++; drawHand(); }, backdeck: () => { cur.h = null; drawDeck(); $('#sheet').scrollTop = 0; },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
@@ -1414,7 +1415,7 @@ const ACT = {
   },
   gedit: e => {
     const x = recs.get(e.id); cur = { k: 'game', r: x };
-    sheet(`${head('Editar partida')}<label>Mazo rival<input id="eopp" value="${esc(x.opp)}"></label><div class="two"><label>Resultado<select id="eres">${[['W', 'Ganada'], ['L', 'Perdida'], ['T', 'Empate']].map(([k, t]) => `<option value="${k}"${k === x.res ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Turno<select id="efirst"><option value="">Sin anotar</option><option value="1"${x.first === true ? ' selected' : ''}>Primero</option><option value="0"${x.first === false ? ' selected' : ''}>Segundo</option></select></label><label>Fecha<input id="edate" type="date" value="${esc(x.date)}"></label></div><label>Nota<input id="enote" value="${esc(x.note)}"></label><button class="pri" data-a="savegame">Guardar</button><button class="loss" data-a="del">Eliminar partida</button>`);
+    sheet(`${head('Editar partida')}${x.an ? `<button class="pri big1" data-a="rev" data-id="${esc(x.id)}">Ver el repaso</button>` : ''}<label>Mazo rival<input id="eopp" value="${esc(x.opp)}"></label><div class="two"><label>Resultado<select id="eres">${[['W', 'Ganada'], ['L', 'Perdida'], ['T', 'Empate']].map(([k, t]) => `<option value="${k}"${k === x.res ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Turno<select id="efirst"><option value="">Sin anotar</option><option value="1"${x.first === true ? ' selected' : ''}>Primero</option><option value="0"${x.first === false ? ' selected' : ''}>Segundo</option></select></label><label>Fecha<input id="edate" type="date" value="${esc(x.date)}"></label></div><label>Nota<input id="enote" value="${esc(x.note)}"></label><button class="pri" data-a="savegame">Guardar</button><button class="loss" data-a="del">Eliminar partida</button>`);
   },
   savegame: () => { const f = $('#efirst').value, r = { ...cur.r, opp: $('#eopp').value.trim(), res: $('#eres').value, first: f === '' ? null : f === '1', date: $('#edate').value || today(), note: $('#enote').value }; close(); put(r, 'Partida guardada'); },
   paste: () => { cur = { k: 'paste' }; sheet(`${head('Pegar lista de cartas')}<p>Una carta por línea, con la cantidad adelante. Sirve el código de la expansión o el número impreso. Las japonesas se reconocen por su código, como SV2a 006.</p><label>Idioma de estas cartas<select id="pg">${opts({ es: 'Español', en: 'Inglés', pt: 'Portugués' }, M.g === 'ja' ? 'es' : M.g)}</select></label><textarea id="plist" rows="10" aria-label="Lista" placeholder="2 Charizard ex OBF 125&#10;1 Pikachu 063/193"></textarea><button class="pri" data-a="dopaste">Agregar a mi colección</button>`); },
@@ -1444,8 +1445,8 @@ document.addEventListener('click', e => {
 });
 /* gráfico con el dedo o el mouse */
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-document.addEventListener('pointermove', e => { if (e.target.closest?.('.plot')) scrub(e); });
-document.addEventListener('pointerdown', e => { if (e.target.closest?.('.plot')) scrub(e); });
+document.addEventListener('pointermove', e => { if (e.target.closest?.('.plot')) scrub(e); else if (e.target.closest?.('.race')) raceTip(e); });
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('.plot')) scrub(e); else if (e.target.closest?.('.race')) raceTip(e); });
 document.addEventListener('pointerout', e => { const p = e.target.closest?.('.plot'); if (p && !p.contains(e.relatedTarget)) unscrub(p); });
 function fly(b, c) { // la carta agregada vuela a tu colección
   navigator.vibrate?.(12); const im = b?.closest('.card')?.querySelector('img'), to = $('#nav [data-v=cards] svg'); if (!im || calm()) return;

@@ -27,9 +27,9 @@ const liveKey = t => { let h = 5381; for (const c of t.replace(/\s+/g, '')) h = 
 function liveSheet(err = '') {
   cur = { k: 'live' }; sheet(`${head('Traer de TCG Live')}<ol class="stp"><li>Al terminar la partida en TCG Live, abre el <b>registro de batalla</b> y cópialo.</li><li>Vuelve aquí y toca <b>Pegar partida</b>.</li></ol>${err ? `<p class="loss" role="alert">${esc(err)}</p>` : ''}${navigator.clipboard?.readText ? '<button class="pri big1" data-a="livepaste">Pegar partida</button>' : ''}<label>O pégalo aquí<textarea id="livet" rows="5" autocomplete="off" spellcheck="false"></textarea></label><p class="dim">Se guarda el resultado, quién partió y los mazos. El nombre de tu rival no se guarda.</p>`);
 }
-function takeLive(t) {
+async function takeLive(t) {
   const x = readLive(t, ls.get('ptcgl')); if (!x) return liveSheet(t.trim() ? 'Eso no parece un registro de TCG Live. Cópialo completo, desde el principio de la partida.' : 'No hay nada copiado todavía.');
-  cur = { k: 'live', x, id: liveKey(t), me: x.me }; if (recs.has(cur.id) && !recs.get(cur.id).del) return liveSheet('Esa partida ya la tienes guardada.'); drawLive();
+  const now = cur = { k: 'live', x, id: liveKey(t), me: x.me, txt: t }; const old = recs.get(cur.id); if (old && !old.del && old.an) { await keepLog(old.id, anon(t, x, x.me || x.names[0])); reviewSheet(old.id); return toast('Esta partida ya estaba guardada'); } await Promise.race([loadSup(), new Promise(r => setTimeout(r, 4000))]); if (cur === now) drawLive();
 }
 function drawLive() {
   const { x, me } = cur; if (!me) return sheet(`${head('¿Cuál eres tú?')}<div class="two">${x.names.map((n, i) => `<button class="big1" data-a="liveme" data-i="${i}">${esc(n)}</button>`).join('')}</div>`);
@@ -38,9 +38,9 @@ function drawLive() {
   ${x.win ? '' : '<p class="dim">El registro no dice quién ganó. Elígelo aquí.</p>'}<label>Resultado<select id="lvres">${opts({ W: 'Ganada', L: 'Perdida', T: 'Empate' }, res)}</select></label>
   <label>Tu mazo<select id="lvdk">${D.map(d => `<option value="${esc(d.id)}"${d.id === mine ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}<option value=""${mine ? '' : ' selected'}>${esc(guess || 'Otro mazo')}</option></select></label>
   <label>Mazo rival<input id="lvop" value="${esc(opp)}" list="lvn" autocomplete="off" placeholder="No lo reconocí, escríbelo"></label><datalist id="lvn">${oppList(all('game')).map(o => `<option value="${esc(o)}">`).join('')}</datalist>
-  ${x.seen[op].length ? `<p class="dim">Le viste: ${esc(x.seen[op].slice(0, 10).join(', '))}</p>` : ''}<button class="pri big1" data-a="livesave">Guardar partida</button>`); cur.guess = guess;
+  ${x.seen[op].length ? `<p class="dim">Le viste: ${esc(x.seen[op].slice(0, 10).join(', '))}</p>` : ''}<button class="pri big1" data-a="livesave">Guardar y ver el repaso</button>`); cur.guess = guess; const log = cur.txt ? anon(cur.txt, x, me) : ''; cur.log = log; cur.an = log ? review(log) : null;
 }
 const LIVE = {
   live: () => liveSheet(), livepaste: async () => { try { takeLive(await navigator.clipboard.readText()); } catch { toast('Tu navegador no dio permiso. Pégalo en el cuadro.'); $('#livet')?.focus(); } }, liveme: e => { cur.me = cur.x.names[+e.i]; drawLive(); },
-  livesave: () => { const { x, me, id, guess } = cur, d = $('#lvdk').value, typed = $('#lvop').value.trim(), known = all('game').find(y => norm(y.opp || '') === norm(typed)), res = $('#lvres').value; ls.set('ptcgl', me); close(); put({ id, type: 'game', deck: d, ...d ? {} : { dname: guess }, opp: known?.opp || typed, res, first: x.first ? x.first === me : null, date: today(), note: '', net: 1, tn: x.turns }, `${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[res]}${typed ? ' contra ' + typed : ''}`); },
+  livesave: () => { const { x, me, id, guess, log, an } = cur, d = $('#lvdk').value, typed = $('#lvop').value.trim(), known = all('game').find(y => norm(y.opp || '') === norm(typed)), res = $('#lvres').value, old = recs.get(id); ls.set('ptcgl', me); if (!an) close(); put({ id, type: 'game', deck: d, ...d ? {} : { dname: guess }, opp: known?.opp || typed, res, first: x.first ? x.first === me : null, date: old && !old.del ? old.date : today(), note: old?.note || '', net: 1, tn: x.turns, ...an ? { an } : {} }, `${{ W: 'Ganada', L: 'Perdida', T: 'Empate' }[res]}${typed ? ' contra ' + typed : ''}`); if (an) { keepLog(id, log); reviewSheet(id); } },
 };
