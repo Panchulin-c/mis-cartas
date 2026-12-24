@@ -72,7 +72,7 @@ function reviewHtml(x) {
   ${an.a.length ? `<h2>Turno a turno</h2>${[...by].map(([n, l]) => `<div class="tn${Math.abs(an.tn) === n ? ' key' : ''}"><b class="tnb num" aria-label="Turno ${n}">${n}</b><div><small>${who(n) ? 'Tu turno' : 'Turno del rival'}${Math.abs(an.tn) === n ? ' · aquí cambió la partida' : ''}</small>${l.map(a => `<p><strong class="${a[1] === 'g' ? 'win' : ''}">${AN[a[1]][0].replace('{n}', a[3])}.</strong> ${esc(AN[a[1]][1](a))}</p>`).join('')}</div></div>`).join('')}` : ''}
   ${bad.length ? '<p class="dim">Son cosas para revisar, no siempre errores: a veces guardar una carta era lo correcto.</p>' : '<p>No encontré turnos desaprovechados. Buen manejo.</p>'}`;
 }
-let logs = null; const getLogs = async () => logs || (logs = await kvGet('logs').catch(() => null) || {});
+let logs = null; const getLogs = () => logs ||= kvGet('logs').then(l => l || {}, () => ({})); // una sola lectura, compartida
 async function keepLog(id, t) { const l = await getLogs(); l[id] = t; const k = Object.keys(l); while (k.length > 40) delete l[k.shift()]; kvSet('logs', l); } // solo en este equipo, últimas 40
 async function reviewSheet(id) {
   const x = recs.get(id); if (!x?.an) return; const me = cur = { k: 'rev', id }, l = await getLogs(); if (cur !== me) return;
