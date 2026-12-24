@@ -302,7 +302,7 @@ function pic(id, hi, g, v) {
   const c = byId.get(id), other = c?.tw || (c && !c.set.ja && jaOf.get(id)?.[0]), own = imgUrl(c, hi, g, v), u = own || imgUrl(byId.get(other), hi, g);
   if (!u) return `<div class="pic"${tint(id)}><div class="ph">${esc(nameOf(id))}<br>${esc(c ? code(c) : '')}</div></div>`;
   const set = hi === 2 && u.includes('/high.webp') ? ` srcset="${esc(u.replace('/high.webp', '/low.webp'))} 245w, ${esc(u)} 600w" sizes="(min-width:800px) 170px, 44vw"` : '';
-  return `<div class="pic"${hi === 2 ? tint(id) : ''}><img loading="lazy" src="${esc(set ? u.replace('/high.webp', '/low.webp') : u)}"${set} alt="${esc(nameOf(id))}">${own ? '' : `<i class="ref">Imagen en ${c.set.ja ? 'otro idioma' : 'japonés'}</i>`}</div>`;
+  return `<div class="pic"${hi === 2 ? tint(id) : ''}><img${seenImg.has(set ? u.replace('/high.webp', '/low.webp') : u) ? '' : ' class="ld"'} data-p="${esc(id)}" loading="lazy" src="${esc(set ? u.replace('/high.webp', '/low.webp') : u)}"${set} alt="${esc(nameOf(id))}">${own ? '' : `<i class="ref">Imagen en ${c.set.ja ? 'otro idioma' : 'japonés'}</i>`}</div>`;
 }
 
 /* ---------- stock y precios ---------- */
@@ -512,15 +512,18 @@ function dupOffers(keep) { // ofrece lo que sobra de cada carta
   for (const [c, l] of by) { let left = l.reduce((s, i) => s + i.q, 0) - keep; if (!byId.has(c)) continue; for (const i of l.sort((a, b) => (a.p || 0) - (b.p || 0))) { const n = Math.min(left, i.q - lentQ(c, i.s)); if (n <= 0) continue; left -= n; if (!on.has(offId(c, i.s))) add.push(offRec(c, i.s, n)); } }
   if (add.length) putAll(add, `${add.length} ${add.length === 1 ? 'carta puesta' : 'cartas puestas'} en venta`); else { toast('No tienes más repetidas'); render(); }
 }
-function softRender() { const a = document.activeElement; if (a && $('#main').contains(a) && /INPUT|SELECT/.test(a.tagName)) return; render(); }
-function render() {
+function softRender() { const a = document.activeElement; if (a && $('#main').contains(a) && /INPUT|SELECT/.test(a.tagName)) return; render(true); }
+let lastH = '';
+function render(soft) { // soft: llegó algo de fuera; si no cambia nada en pantalla, no se toca
   if (guest) return guestRender();
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.v === tab);
-  $('#main').innerHTML = (!key ? '<div class="note"><span>Por ahora se guarda solo en este equipo.</span><button class="pri" data-a="connect">Conectar</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
+  const h = (!key ? '<div class="note"><span>Por ahora se guarda solo en este equipo.</span><button class="pri" data-a="connect">Conectar</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
+  if (soft === true && h === lastH && !$('#main').inert && !$('#main .er')) return drawFresh();
+  swapMain(h, soft === true); lastH = h; afterMain();
   if (tab === 'find') lazyPrices();
   const m = $('#main'); if (m.inert) { m.inert = false; m.classList.remove('snap'); } if (tab === 'home') { clearTimeout(snapT); snapT = setTimeout(saveSnap, 2500); }
 }
-let snapT = 0; function saveSnap() { if (guest || tab !== 'home') return; const h = $('#main').innerHTML; if (cards.length) ls.set('snap', h.length < 4e5 ? h : ''); } // ver antes.js
+let snapT = 0; function saveSnap() { if (guest || tab !== 'home') return; const h = $('#main').innerHTML.replaceAll(' class="ld"', ''); if (cards.length) ls.set('snap', h.length < 4e5 ? h : ''); } // ver antes.js
 const empty = (t, btn) => `<div class="empty"><p>${t}</p>${btn || ''}</div>`;
 const shown = items => { // las cartas que se ven según los filtros de la pestaña
   const by = { value: (a, b) => (b.p || 0) - (a.p || 0), name: (a, b) => nameOf(a.c).localeCompare(nameOf(b.c)), set: (a, b) => (byId.get(b.c)?.s - byId.get(a.c)?.s) || (parseInt(byId.get(a.c)?.num) - parseInt(byId.get(b.c)?.num)), qty: (a, b) => b.q - a.q };
@@ -1141,7 +1144,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=46');
+    scan.w = new Worker('escaner.js?v=47');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1361,7 +1364,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1518,7 +1521,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && e.target.dataset?.pick) $('#pick-' + e.target.dataset.pick + ' [data-a=pick]')?.click();
 });
 document.addEventListener('error', e => { // sin imagen: muestra el nombre
-  if (e.target.tagName === 'IMG' && e.target.isConnected && !e.target.matches('.lg,.pa')) { const b = e.target.closest('[data-c]'); const d = document.createElement('div'); d.className = 'ph'; d.textContent = b ? nameOf(b.dataset.c) : ''; e.target.replaceWith(d); }
+  if (e.target.tagName === 'IMG' && e.target.isConnected && !e.target.matches('.lg,.pa')) { const b = e.target.closest('[data-c]'); const d = document.createElement('div'); d.className = 'ph er'; d.textContent = b ? nameOf(b.dataset.c) : ''; e.target.replaceWith(d); }
 }, true);
 let undo = null, toastT, resT;
 function toast(msg, fn) {
@@ -1539,7 +1542,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const c = K.catalog; if (c) useCatalog(c);
   start3(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2(); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();
-  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);
   setInterval(() => { if (!document.hidden) loadPrices(); }, 10 * 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); loadPrices(); } });

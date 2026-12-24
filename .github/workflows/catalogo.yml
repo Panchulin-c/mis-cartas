@@ -1,6 +1,8 @@
 name: Actualizar catálogo
 on:
-  schedule: [{ cron: '17 9 * * 1,4' }]
+  schedule: # todos los días lo que cambia rápido; lunes y jueves además el catálogo completo
+    - cron: '17 9 * * 1,4'
+    - cron: '17 9 * * 0,2,3,5,6'
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -9,13 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node catalogo.mjs
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node japon.mjs || true
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node liga.mjs || true
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node meta.mjs || true
       - run: node calendario.mjs || true
       - run: node ligas.mjs || true
       - run: pip install -q pillow numpy && python huellas.py
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: python logos.py || true
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node precios.mjs || true
       - run: |
           git config user.name github-actions

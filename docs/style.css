@@ -478,3 +478,14 @@ select{appearance:none;-webkit-appearance:none;padding-right:34px;background-ima
 /* precios de venta al día */
 .rpr .pic{width:60px;flex:none}.rpr>span{flex:1;min-width:0;display:grid;gap:2px}.rpr small{color:var(--dim);font-size:14px}.rpr b{font-size:18px}.rpr s{font-weight:500;font-size:15px;color:var(--dim)}
 .big1+.note{margin-top:14px}
+/* app viva: espera de fotos, estado de los datos, versión nueva */
+.pic img.ld{background:linear-gradient(100deg,#0000 35%,#ffffff40 50%,#0000 65%) 0 0/300% 100%,color-mix(in srgb,var(--t,#7c8bb5) 26%,var(--soft));border-radius:5%/3.6%;color:transparent}
+.frs{display:flex;align-items:center;gap:8px;margin:8px auto 0;background:none;color:var(--dim);font-size:14px;font-weight:500;padding:0 14px;min-height:44px}
+.frs i,#ptr::before{width:18px;height:18px;border-radius:50%;box-sizing:border-box;border:2px solid currentColor;background:radial-gradient(circle,var(--bg) 0 2px,currentColor 2.5px 4px,#0000 4.5px),linear-gradient(var(--loss) 44%,currentColor 44% 56%,var(--bg) 56%)}
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 24px);width:44px;height:44px;border-radius:50%;background:var(--bg);box-shadow:0 4px 14px #0b143055;display:grid;place-items:center;transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:30;color:var(--ink);transition:opacity .2s}
+#ptr::before{content:"";width:28px;height:28px}#ptr.go{transform:translate(-50%,64px)}
+#nvr{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:29;background:var(--yel);color:#141b33;box-shadow:0 6px 20px #0b143066;white-space:nowrap}
+html{overscroll-behavior-y:contain}.dlt{position:absolute;left:50%;top:-14px;transform:translateX(-50%);padding:3px 12px;border-radius:99px;background:#fff;font-size:15px;white-space:nowrap}.dlt.up{color:#0b6b3f}.dlt.dn{color:#b3261e}
+@media(prefers-reduced-motion:no-preference){.pic img.ld{animation:shm 1.3s linear infinite}@keyframes shm{from{background-position:100% 0,0 0}to{background-position:0 0,0 0}}.frs.on i,#ptr.go::before{animation:sp 0.8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}#nvr{animation:nvr .4s cubic-bezier(.2,1.4,.4,1)}@keyframes nvr{from{transform:translate(-50%,120px)}}.dlt{animation:dlt 2.2s both}@keyframes dlt{0%{opacity:0;translate:0 14px}15%,75%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -12px}}
+.ent>*{animation:ent .38s cubic-bezier(.2,.8,.3,1) both}.ent>:nth-child(2){animation-delay:40ms}.ent>:nth-child(3){animation-delay:80ms}.ent>:nth-child(4){animation-delay:120ms}.ent>:nth-child(n+5){animation-delay:160ms}@keyframes ent{from{opacity:0;transform:translateY(16px)}}
+.hero:hover .hfan span{transform:translateX(calc(var(--mx,0)*26px)) rotate(calc(var(--i)*9deg + var(--mx,0)*7deg))}}
