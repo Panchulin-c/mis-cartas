@@ -38,11 +38,10 @@ function homeHtml() {
   const demo = top.length ? [] : sets.filter(s => !s.ja).slice(-24).flatMap(s => best(s).slice(0, 1)).slice(-5).map(c => ({ c: c.id, g: 'es', v: '' })), F5 = top.length ? top : demo, mid5 = F5.length > 2 ? [F5[3], F5[1], F5[0], F5[2], F5[4]].filter(Boolean) : F5;
   const quick = [['scan', 'Escanear', 'data-a="scan"', 1], ['find', 'Buscar carta', 'data-a="qfocus"'], ['sale', 'Vender', 'data-a="mov" data-v="sale"'], ['trade', 'Cambiar', 'data-a="mov" data-v="trade"'], ['game', 'Anotar partida', 'data-a="go" data-v="games:log"'], ['duel', 'Modo partida', 'data-a="duel"']];
   const last = [], had = new Set(); for (const r of all('mov').sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0))) for (const x of (r.in || []).slice().reverse()) if (last.length < 12 && byId.has(x.c) && !had.has(x.c)) { had.add(x.c); last.push({ c: x.c, g: lg(x), v: x.v || '', s: sk(x), d: r.date }); }
-  const hit = all('wish').filter(wished).length;
   return `<section class="hero"${F5[0] ? tint(F5[0].c) : ''}><${top.length ? 'button data-a="show3" data-v="mine" aria-label="Ver mis mejores cartas en 3D"' : 'div'} class="hfan n${mid5.length}">${mid5.map((x, i) => `<span style="--i:${i - (mid5.length - 1) / 2}">${pic(x.c, 2, x.g, x.v)}</span>`).join('')}</${top.length ? 'button' : 'div'}>
   <div class="htx">${top.length ? `<p>Mi colección</p><h1 class="num">${money(total)}</h1><p class="num">${units(items)} cartas, ${items.length} distintas</p><button data-a="go" data-v="cards:cards">Ver mis cartas</button>` : `<h1>Empieza tu colección</h1><p>Muestra una carta a la cámara o escribe su nombre. El precio aparece solo.</p><button class="pri" data-a="scan">Escanear mi primera carta</button>`}</div></section>
   <div class="quick">${quick.map(([i, t, a, p]) => `<button ${a} class="${p ? 'pri' : ''}">${ic(i)}<span>${t}</span></button>`).join('')}</div>
-  ${soon()}${hit ? `<div class="note"><span>${hit === 1 ? 'Una carta que buscas ya está' : hit + ' cartas que buscas ya están'} a tu precio.</span><button data-a="go" data-v="cards:wish">Ver</button></div>` : ''}
+  ${newsHtml()}
   ${last.length ? `<h2>Últimas que agregaste</h2>${shelf(last, x => `<b class="num">${money(price(x.c, x.v, x.g))}</b>`)}` : ''}
   ${top.length ? `<h2>Cómo va el valor</h2>${chart(total)}${movers(items)}` : ''}${homeMap()}`;
 }
