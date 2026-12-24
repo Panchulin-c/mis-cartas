@@ -43,7 +43,7 @@ function questCheck() { // tras cada cambio: cierra las metas logradas y avisa d
   if (guest) return; const L = [], ok = []; for (const r of all('quest')) { const y = qCount(r) - r.b >= r.n; if (!r.done && y) { ok.push(r); L.push({ ...r, done: today() }); } else if (r.done === today() && !y) { const { done, ...x } = r; L.push(x); } }
   if (L.length) putAll(L); if (!cards.length) return; const M = medals(); let was = null; try { was = JSON.parse(ls.get('med')); } catch { } const now = Object.fromEntries(M.map(m => [m.k, m.m]));
   const up = was && M.find(m => m.m > (was[m.k] || 0) && !(ok.length && m.k === 'q')); if (!was || M.some(m => m.m > (was[m.k] || 0))) ls.set('med', JSON.stringify(Object.fromEntries(M.map(m => [m.k, Math.max(m.m, was?.[m.k] || 0)]))));
-  if (ok.length) fest('¡Meta cumplida!', qTxt(ok[0]), qArt(ok[0]), 3); else if (up) fest(`Medalla de ${METAL[up.m].toLowerCase()}: ${up.n}`, `${nl(up.v)} ${up.u}`, `<i class="ni">${ic(up.i)}</i>`, up.m); if ((ok.length || L.length) && cur?.k === 'quests') drawQuests();
+  if (ok.length) fest('¡Meta cumplida!', qTxt(ok[0]), qArt(ok[0]), 3); else if (up) fest(`Medalla de ${METAL[up.m].toLowerCase()}: ${up.n}`, `${nl(up.v)} ${up.v === 1 ? up.u.replace('torneos jugados', 'torneo jugado').replace('veces', 'vez') : up.u}`, `<i class="ni">${ic(up.i)}</i>`, up.m); if ((ok.length || L.length) && cur?.k === 'quests') drawQuests();
 }
 const questSoon = () => { clearTimeout(qT); qT = setTimeout(questCheck, 350); };
 const qAdd = r => { if (qLive().some(x => qSame(x, r))) return toast('Ya tienes una meta así'); put(r, 'Meta fijada'); if (cur?.k === 'quests') drawQuests(); };

@@ -1,0 +1,20 @@
+'use strict';
+/* Presupuesto mensual: cuánto quiero gastar, cuánto llevo y cuánto queda. Se carga antes que app.js. Registro pref:budget { m, cur, sell, tour } */
+const budRec = () => { const r = recs.get('pref:budget'); return r && !r.del && r.m > 0 ? r : null; }, MON = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+function budOf(mon, o) { // { out, in, net } de un mes
+  let out = 0, inn = 0; const add = x => { if (x < 0) out -= x; else inn += x; }; for (const r of all('mov')) if (r.date.startsWith(mon) && r.cash) add(signed(r)); if (o.tour) for (const t of all('tour')) if (t.date.startsWith(mon) && t.date <= today()) { add(-(convert(t.fee || 0, t.cur) || 0)); add(convert(t.prize || 0, t.cur) || 0); }
+  return { out, in: inn, net: out - (o.sell ? inn : 0) };
+}
+const budNow = () => { const r = budRec(); if (!r) return null; const m = convert(r.m, r.cur), b = budOf(today().slice(0, 7), r); return m ? { ...b, m, left: m - b.net, r } : null; }, budDays = () => { const [y, m, d] = today().split('-').map(Number); return new Date(y, m, 0).getDate() - d; };
+const budBar = (x, m) => `<div class="bdb${x > m ? ' over' : ''}"><i style="width:${Math.max(0, Math.min(100, x / m * 100))}%"></i></div>`, budSay = b => b.left >= 0 ? `Te quedan ${money(b.left)}` : `Te pasaste por ${money(-b.left)}`;
+const budCard = b => `<button class="bdc" data-a="bud"><span><strong class="num">${budSay(b)}</strong><small class="num">Llevas ${money(Math.max(0, b.net))} de ${money(b.m)}</small></span>${budBar(b.net, b.m)}</button>`;
+const budHome = () => { const b = budNow(); return b ? `<h2>Presupuesto de ${MON[+today().slice(5, 7) - 1]}</h2>${budCard(b)}` : ''; }, budMovs = () => { const b = budNow(); return b ? budCard(b) : '<button class="link bdl" data-a="bud">Poner un presupuesto mensual</button>'; };
+function drawBud() {
+  const o = cur.r, m = convert(o.m, o.cur) || 0, now = today(), b = budOf(now.slice(0, 7), o), left = m - b.net, d = budDays(), L = Array.from({ length: 6 }, (_, i) => { const x = new Date(+now.slice(0, 4), +now.slice(5, 7) - 1 - i, 1), k = x.toLocaleDateString('sv').slice(0, 7); return { k, n: MON[x.getMonth()], ...budOf(k, o) }; }).filter((x, i) => !i || x.out || x.in);
+  sheet(`${head('Presupuesto mensual')}<label>¿Cuánto quieres gastar al mes en cartas? (${esc(o.cur)})<input id="bdm" type="number" inputmode="numeric" min="0" value="${o.m || ''}" placeholder="Por ejemplo, 30000"></label>
+  <label class="ck"><input id="bds" type="checkbox"${o.sell ? ' checked' : ''}> Lo que vendo me devuelve presupuesto</label><label class="ck"><input id="bdt" type="checkbox"${o.tour ? ' checked' : ''}> Contar inscripciones y premios de torneos</label>
+  ${m ? `<div class="log"><h1 class="num" style="margin:0">${budSay({ left })}</h1>${budBar(b.net, m)}<p class="num">Gastaste ${money(b.out)}${b.in ? ` y recibiste ${money(b.in)}` : ''} en ${MON[+now.slice(5, 7) - 1]}.${left > 0 && d ? ` ${d === 1 ? 'Queda 1 día' : `Quedan ${d} días`} del mes.` : ''}</p></div>` : ''}
+  ${L.length > 1 ? `<h2>Meses anteriores</h2>${L.slice(1).map(x => `<div class="bdr"><span>${x.n}</span>${m ? budBar(x.net, m) : ''}<b class="num">${x.net < 0 ? `Ganaste ${money(-x.net)}` : money(x.net)}</b></div>`).join('')}` : ''}<button class="pri big1" data-a="close">Listo</button>${budRec() ? '<button data-a="budno">Quitar presupuesto</button>' : ''}`);
+}
+const BUD = { bud: () => { const r = recs.get('pref:budget'); cur = { k: 'bud', r: r && !r.del ? { ...r } : { id: 'pref:budget', type: 'pref', m: 0, cur: conf().cur, sell: true, tour: false } }; drawBud(); $('#sheet').scrollTop = 0; if (!cur.r.m) $('#bdm').focus(); }, budno: () => { put({ ...cur.r, del: 1 }, 'Presupuesto quitado'); close(); } };
+document.addEventListener('change', e => { const t = e.target; if (cur?.k !== 'bud' || !/^bd[mst]$/.test(t.id)) return; const r = cur.r = { ...cur.r }; delete r.del; if (t.id === 'bdm') r.m = Math.max(0, +t.value || 0); else r[t.id === 'bds' ? 'sell' : 'tour'] = t.checked; if (r.m) put(r); else if (budRec()) put({ ...r, del: 1 }); drawBud(); if (t.id !== 'bdm') $('#' + t.id)?.focus(); });
