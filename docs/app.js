@@ -5,6 +5,7 @@
               deck {name, lines:[{c,q}|{n,q}]}   game {deck, opp, res: W|L|T, first, date, note, tour, rd}  tour y rd: torneo y ronda
               tour {name, kind, date, hour, plan, url, place, deck | dname, pos, n, w,l,t_, pts, fee, prize, cur, note}  torneo; w,l,t_ (empates; t es la hora del registro) solo si no se anotaron rondas; plan: agendado antes de jugarlo; id 'ev:<id>' si viene de docs/calendario.json
               mp   {val, cur}  mi precio para una carta, versión e idioma
+              offer {c, st, q, val|null, cur}  carta en venta: pila, cuántas ofrezco y precio por copia
               cost {val, cur}  cuánto me costó cada copia que no entró por una compra (id cost:carta|versión|idioma)
               val  {val, n, cur}  cuánto valía la colección ese día   wish {c, max, cur}  carta que busco y hasta cuánto pagaría
               binder {name, cols, rows, pages, set, color}  carpeta     slot {b, i, c,v,g,k}  carta en el bolsillo i de la carpeta b
@@ -424,13 +425,83 @@ function gainBox(c, v, g) { // en la ficha de la carta
 }
 const costRec = (k, val) => ({ id: costId(k), type: 'cost', val, cur: cur1() });
 const GAIN = {
-  msub: e => { msub = e.v; gask = false; limit = 120; render(); scrollTo(0, 0); }, gask: () => { gask = !gask; render(); if (gask) $('.gc')?.focus({ preventScroll: true }); },
+  msub: e => { msub = e.v; gask = osel = false; limit = 120; render(); scrollTo(0, 0); }, gask: () => { gask = !gask; render(); if (gask) $('.gc')?.focus({ preventScroll: true }); },
   gtoday: () => { const l = ledger().l.filter(o => byId.has(o.c) && o.u > 0 && o.p != null); if (!l.length) return toast('Esas cartas no tienen precio todavía'); putAll(l.map(o => costRec(o.k, o.p)), l.length === 1 ? 'Costo anotado en 1 carta' : `Costo anotado en ${l.length} cartas`); },
   savecost: e => { const x = $('#gcost').value, old = recs.get(costId(e.id)); if (x === '' || !(+x >= 0)) { if (old && !old.del) put({ ...old, del: 1 }, 'Costo borrado'); } else put(costRec(e.id, +x), 'Costo guardado'); document.activeElement?.blur(); drawCard(); },
 };
 function saveCost(t) { // guarda sin redibujar, para pasar rápido a la siguiente
   const k = t.dataset.cost, old = recs.get(costId(k)), bad = t.value === '' || !(+t.value >= 0); if (bad && (!old || old.del)) return;
   store({ ...bad ? { ...old, del: 1 } : costRec(k, +t.value), t: Math.max(Date.now(), (old?.t || 0) + 1), dirty: 1 }); t.classList.toggle('ok', !bad); clearTimeout(syncT); syncT = setTimeout(sync, 2500);
+}
+/* ---------- cartas en venta e imagen para compartir ---------- */
+const offId = (c, st) => `offer:${c}#${st}`, offers = () => all('offer').map(r => ({ r, n: Math.min(r.q, Math.max(0, have(r.c, r.st))), p: r.val == null ? null : convert(r.val, r.cur) })).filter(o => o.n > 0 && byId.has(o.r.c)).sort((a, b) => (b.p || 0) - (a.p || 0) || nameOf(a.r.c).localeCompare(nameOf(b.r.c)));
+const nice = x => x == null ? null : cur1() === 'CLP' ? Math.max(100, Math.round(x / 100) * 100) : Math.round(x * 100) / 100, stPrice = (c, st) => { const [v, g] = st.split('|'); return price(c, v, g); };
+const offRec = (c, st, q) => ({ id: offId(c, st), type: 'offer', c, st, q, val: nice(stPrice(c, st)), cur: cur1() });
+let osel = false, oq = '', ofmt = ls.get('ofmt') || 'post', opics = [];
+function pickOffer() {
+  const on = new Set(offers().map(o => o.r.id)), l = holdings().filter(i => i.q > 0 && byId.has(i.c) && (!oq || norm(`${nameOf(i.c)} ${byId.get(i.c).en} ${code(byId.get(i.c))}`).includes(norm(oq.trim())))).sort((a, b) => (b.p || 0) - (a.p || 0));
+  return `<div class="grid">${l.slice(0, limit).map(i => { const y = on.has(offId(i.c, i.s)); return `<button class="card osl${y ? ' on' : ''}" data-a="otap" data-c="${esc(i.c)}" data-st="${esc(i.s)}" aria-pressed="${y}">${pic(i.c, 0, i.g, i.s.split('|')[0])}<span class="q num">${y ? '✓' : i.q}</span><strong>${esc(nameOf(i.c))}</strong><b class="num">${money(i.p)}</b><span class="dim">${esc(stName(i.c, i.s))}</span></button>`; }).join('') || '<p class="dim">No tienes cartas que coincidan.</p>'}</div>${l.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}`;
+}
+function offerHtml() {
+  const O = offers(), dup = `<select id="odup" aria-label="Agregar repetidas"><option value="">Agregar repetidas</option><option value="1">Dejándome 1 de cada una</option><option value="4">Dejándome 4 de cada una</option></select>`;
+  if (!holdings().length) return empty('Primero agrega tus cartas. Después eliges aquí las que quieres vender.');
+  if (osel) return `<div class="ofh" style="margin-top:0"><h2>Toca las que vendes</h2><button class="pri" data-a="osel">Listo${O.length ? ` (${O.length})` : ''}</button></div><input id="oq" value="${esc(oq)}" placeholder="Buscar en mis cartas" aria-label="Buscar en mis cartas" autocomplete="off" style="margin:12px 0"><div id="opk">${pickOffer()}</div>`;
+  if (!O.length) return empty('Elige las cartas que quieres vender, pon tu precio y arma una imagen para WhatsApp o Instagram.', `<div class="two"><button class="pri" data-a="osel">Elegir cartas</button>${dup}</div>`);
+  const n = O.reduce((s, o) => s + o.n, 0);
+  return `<div class="sum"><h1 class="num">${money(O.reduce((s, o) => s + (o.p || 0) * o.n, 0))}</h1><p>${n} ${n === 1 ? 'carta' : 'cartas'} en venta<br><span class="dim num">A precio de mercado ${money(O.filter(o => o.p != null).reduce((s, o) => s + (stPrice(o.r.c, o.r.st) || 0) * o.n, 0))}</span></p></div>
+  <div class="cols"><section class="log ofi"><h2>Imagen para compartir</h2><div class="two"><label>Título<input id="otit" maxlength="40" value="${esc(ls.get('otit') ?? 'Vendo cartas')}"></label><label>Contacto (opcional)<input id="ocon" maxlength="60" value="${esc(ls.get('ocon') || '')}" placeholder="Tu Instagram o ciudad"></label></div><label>Tamaño<select id="ofmt">${opts({ post: 'Publicación o chat (8 por imagen)', story: 'Historia (12 por imagen)' }, ofmt)}</select></label><button class="pri" data-a="omake">Crear imagen</button></section>
+  <section><div class="tools" style="margin-top:0"><button data-a="osel">Elegir cartas</button>${dup}<select id="oadj" aria-label="Cambiar todos los precios"><option value="">Cambiar precios</option>${[['1', 'Precio de hoy'], ['.9', 'Hoy menos 10%'], ['.8', 'Hoy menos 20%'], ['1.1', 'Hoy más 10%']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+  ${O.slice(0, limit).map(({ r, n, p }) => `<div class="ofr"><div class="row">${pic(r.c, 0, r.st.split('|')[1], r.st.split('|')[0])}<button class="t" data-a="card" data-c="${esc(r.c)}" data-st="${esc(r.st)}">${esc(nameOf(r.c))}<small class="num">${esc(stName(r.c, r.st))} · vale ${money(stPrice(r.c, r.st))}</small></button><input class="gc" data-offer="${esc(r.id)}" type="number" inputmode="decimal" min="0" step="any" enterkeyhint="next" value="${p == null ? '' : nice(p)}" placeholder="A convenir" aria-label="Precio de ${esc(nameOf(r.c))} en ${esc(cur1())}"></div><div class="ofa">${have(r.c, r.st) > 1 ? stepper('oqty', n, `data-id="${esc(r.id)}"`) : ''}<button data-a="osold" data-id="${esc(r.id)}">Se vendió</button><button data-a="ooff" data-id="${esc(r.id)}">Quitar</button></div></div>`).join('')}${O.length > limit ? '<div class="tools"><button data-a="more">Mostrar más</button></div>' : ''}</section></div>`;
+}
+async function cardBmp(r) { // foto en grande; si no se puede usar, prueba otra versión u otro idioma
+  const c = byId.get(r.c), [v, g] = r.st.split('|'), tw = byId.get(c.tw || (!c.set.ja && jaOf.get(c.id)?.[0]) || '');
+  for (const u of new Set([imgUrl(c, 1, g, v), imgUrl(c, 1, g), imgUrl(tw, 1, g)].filter(Boolean))) try { const x = await fetch(u, { mode: 'cors', signal: AbortSignal.timeout(15000) }); if (x.ok) return await createImageBitmap(await x.blob()); } catch {}
+  return null;
+}
+async function offerPics(O, tit, con, fmt) {
+  const W = 1080, H = fmt === 'story' ? 1920 : 1350, per = fmt === 'story' ? 12 : 8, F = (w, s) => `${w} ${s}px ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif`, out = [], pages = Math.min(10, Math.ceil(O.length / per)), top = fmt === 'story' ? 330 : 170, bot = fmt === 'story' ? 220 : 90;
+  const fit = (x, t, w) => { if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trim() + '…'; };
+  for (let pg = 0; pg < pages; pg++) {
+    const L = O.slice(pg * per, pg * per + per), B = await Promise.all(L.map(o => cardBmp(o.r))), k = document.createElement('canvas'); k.width = W; k.height = H; const x = k.getContext('2d');
+    x.fillStyle = '#21409a'; x.fillRect(0, 0, W, H); x.fillStyle = '#edf1fb'; x.beginPath(); x.roundRect(24, top, W - 48, H - top - bot, 36); x.fill();
+    x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = F(800, 68); const cnt = pages > 1 ? `${pg + 1}/${pages}` : ''; x.fillText(fit(x, tit, W - 96 - (cnt ? 130 : 0)), 48, top - 82); if (cnt) { x.textAlign = 'right'; x.font = F(700, 44); x.fillStyle = '#ffcb05'; x.fillText(cnt, W - 48, top - 80); x.textAlign = 'left'; }
+    const cols = L.length === 1 ? 1 : L.length <= 4 ? 2 : L.length <= (fmt === 'story' ? 9 : 6) ? 3 : 4, rows = Math.ceil(L.length / cols), cw = (W - 80) / cols, ch = (H - top - bot - 32) / rows, big = cols < 3, tx = big ? 158 : 122;
+    L.forEach((o, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, L.length - row * cols), cx = 40 + (W - 80 - inRow * cw) / 2 + (i % cols + .5) * cw, cy = top + 16 + row * ch, h = Math.min(ch - tx - 16, (cw - 28) * 88 / 63), w = h * 63 / 88, y = cy + (ch - h - tx) / 2, b = B[i];
+      x.save(); x.beginPath(); x.roundRect(cx - w / 2, y, w, h, w * .045); x.fillStyle = '#d5dcef'; x.fill(); x.clip();
+      if (b) { const z = Math.max(w / b.width, h / b.height); x.drawImage(b, cx - b.width * z / 2, y + h / 2 - b.height * z / 2, b.width * z, b.height * z); b.close?.(); } else { x.fillStyle = '#141b33'; x.textAlign = 'center'; x.font = F(700, 28); x.fillText(fit(x, nameOf(o.r.c), w - 20), cx, y + h / 2); x.font = F(500, 24); x.fillText(fit(x, code(byId.get(o.r.c)), w - 20), cx, y + h / 2 + 36); }
+      x.restore(); x.textAlign = 'center';
+      if (o.n > 1) { x.font = F(800, 32); const q = '×' + o.n, qw = x.measureText(q).width + 32; x.fillStyle = '#ffcb05'; x.beginPath(); x.roundRect(cx + w / 2 - qw + 10, y - 12, qw, 50, 25); x.fill(); x.fillStyle = '#141b33'; x.fillText(q, cx + w / 2 - qw / 2 + 10, y + 14); }
+      x.fillStyle = '#141b33'; x.font = F(800, big ? 58 : 42); x.fillText(fit(x, o.p == null ? 'A convenir' : money(o.p), cw - 8), cx, y + h + (big ? 44 : 34));
+      x.font = F(600, big ? 32 : 26); x.fillText(fit(x, nameOf(o.r.c), cw - 24), cx, y + h + (big ? 96 : 73)); x.fillStyle = '#55607f'; x.font = F(500, big ? 27 : 22); x.fillText(fit(x, stName(o.r.c, o.r.st), cw - 24), cx, y + h + (big ? 134 : 103)); x.textAlign = 'left';
+    });
+    if (con) { x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = F(700, 40); x.fillText(fit(x, con, W - 96), W / 2, H - bot + 46); }
+    out.push(new File([await new Promise(r => k.toBlob(r, 'image/jpeg', .9))], `cartas-en-venta-${pg + 1}.jpg`, { type: 'image/jpeg' }));
+  }
+  return out;
+}
+const OFFER = {
+  osel: () => { osel = !osel; oq = ''; limit = 120; render(); scrollTo(0, 0); },
+  otap: e => { const id = offId(e.c, e.st), y = offers().some(o => o.r.id === id), r = recs.get(id); putAll([y ? { ...r, del: 1 } : offRec(e.c, e.st, 1)]); },
+  offer: e => { const id = offId(e.c, e.st), y = offers().some(o => o.r.id === id); putAll([y ? { ...recs.get(id), del: 1 } : offRec(e.c, e.st, 1)], y ? 'Quitada de tus ventas' : 'Puesta en venta'); drawCard(); },
+  oqty: e => { const r = recs.get(e.id), n = Math.min(r.q, have(r.c, r.st)) + +e.d; if (n >= 1 && n <= have(r.c, r.st)) putAll([{ ...r, q: n }]); }, ooff: e => putAll([{ ...recs.get(e.id), del: 1 }], 'Quitada de tus ventas'),
+  osold: e => { const r = recs.get(e.id); openMov({ id: uid(), type: 'mov', kind: 'sale', in: [], out: [{ c: r.c, ...unsk(r.st), q: 1 }], ...r.val == null ? {} : { cash: r.val, cur: r.cur } }); },
+  omake: async () => {
+    const O = offers(), tit = $('#otit').value.trim() || 'Vendo cartas', con = $('#ocon').value.trim(), me = cur = { k: 'oimg', files: [] }; opics.forEach(u => URL.revokeObjectURL(u)); opics = [];
+    sheet(`${head('Imagen para compartir')}<p role="status">Armando la imagen con las fotos de tus cartas.</p>`);
+    try { me.files = await offerPics(O, tit, con, ofmt); } catch { if (cur === me) sheet(`${head('Imagen para compartir')}<p>No pude armar la imagen. Revisa tu conexión y prueba otra vez.</p>`); return; }
+    if (cur !== me) return; opics = me.files.map(f => URL.createObjectURL(f)); const can = navigator.canShare?.({ files: me.files }), many = me.files.length > 1, max = me.files.length * (ofmt === 'story' ? 12 : 8);
+    sheet(`${head('Imagen para compartir')}<div class="two">${can ? '<button class="pri" data-a="oshare">Compartir</button>' : ''}<button${can ? '' : ' class="pri"'} data-a="osave">Descargar${many ? ` las ${me.files.length}` : ''}</button><button data-a="otext">Copiar como texto</button></div>${O.length > max ? `<p class="dim">Entran ${max} cartas en 10 imágenes. Las demás quedaron fuera.</p>` : ''}<div class="opv">${opics.map((u, i) => `<img src="${u}" alt="Imagen ${i + 1} de ${opics.length}">`).join('')}</div>`);
+  },
+  oshare: async () => { try { await navigator.share({ files: cur.files }); } catch (e) { if (e.name !== 'AbortError') toast('No se pudo compartir. Prueba con Descargar.'); } },
+  osave: () => cur.files.forEach((f, i) => setTimeout(() => download(f.name, f.type, f), i * 300)),
+  otext: () => shareText('Vendo cartas', [ls.get('otit') || 'Vendo cartas', ...offers().map(o => `${o.n > 1 ? o.n + ' × ' : ''}${nameOf(o.r.c)} ${code(byId.get(o.r.c))} (${stName(o.r.c, o.r.st)}): ${o.p == null ? 'a convenir' : money(o.p) + (o.n > 1 ? ' c/u' : '')}`), ls.get('ocon') || ''].filter(Boolean).join('\n')),
+};
+function saveOffer(t) { const r = recs.get(t.dataset.offer); if (!r) return; const val = t.value === '' || !(+t.value >= 0) ? null : +t.value; store({ ...r, val, cur: cur1(), t: Math.max(Date.now(), (r.t || 0) + 1), dirty: 1 }); t.classList.add('ok'); clearTimeout(syncT); syncT = setTimeout(sync, 2500); }
+function dupOffers(keep) { // ofrece lo que sobra de cada carta
+  const by = new Map(), on = new Set(offers().map(o => o.r.id)), add = []; for (const i of holdings()) (by.get(i.c) || by.set(i.c, []).get(i.c)).push(i);
+  for (const [c, l] of by) { let left = l.reduce((s, i) => s + i.q, 0) - keep; if (!byId.has(c)) continue; for (const i of l.sort((a, b) => (a.p || 0) - (b.p || 0))) { const n = Math.min(left, i.q); if (n <= 0) break; left -= n; if (!on.has(offId(c, i.s))) add.push(offRec(c, i.s, n)); } }
+  if (add.length) putAll(add, `${add.length} ${add.length === 1 ? 'carta puesta' : 'cartas puestas'} en venta`); else { toast('No tienes más repetidas'); render(); }
 }
 function softRender() { const a = document.activeElement; if (a && $('#main').contains(a) && /INPUT|SELECT/.test(a.tagName)) return; render(); }
 function render() {
@@ -667,7 +738,7 @@ const VIEWS = {
     <div id="res">${resHtml()}</div>`;
   },
   movs() {
-    const sw = `<div class="seg subs two2">${[['hist', 'Historial'], ['gain', 'Ganancia']].map(([k, t]) => `<button data-a="msub" data-v="${k}" class="${msub === k ? 'on' : ''}" aria-pressed="${msub === k}">${t}</button>`).join('')}</div>`; if (msub === 'gain') return sw + gainHtml();
+    const sw = `<div class="seg subs three">${[['hist', 'Historial'], ['offer', 'En venta'], ['gain', 'Ganancia']].map(([k, t]) => `<button data-a="msub" data-v="${k}" class="${msub === k ? 'on' : ''}" aria-pressed="${msub === k}">${t}</button>`).join('')}</div>`; if (msub === 'gain') return sw + gainHtml(); if (msub === 'offer') return sw + offerHtml();
     const won = ledger().by;
     const l = all('mov').sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const mon = today().slice(0, 7), sum = f => l.filter(f).reduce((s, r) => s + signed(r), 0);
@@ -960,6 +1031,7 @@ function drawCard() {
   <div class="row"><div class="t">${esc(stName(id, s))}</div>${stepper('tap', o[s] || 0, `data-c="${esc(id)}" data-st="${esc(s)}"`)}</div>
   ${Object.entries(o).filter(([k]) => k !== s).map(([k, n]) => `<div class="row"><div class="t">${esc(stName(id, k))}</div>${stepper('tap', n, `data-c="${esc(id)}" data-st="${esc(k)}"`)}</div>`).join('')}</div>
   <div class="two"><button class="pri" data-a="mov" data-v="sale" data-c="${esc(id)}">Vender</button><button data-a="mov" data-v="trade" data-c="${esc(id)}">Cambiar</button><button data-a="mov" data-v="buy" data-c="${esc(id)}">Comprar</button></div>
+  ${o[s] > 0 ? `<button data-a="offer" data-c="${esc(id)}" data-st="${esc(s)}">${offers().some(x => x.r.id === offId(id, s)) ? 'Quitar de mis ventas' : 'Poner en venta'}</button>` : ''}
   ${gainBox(id, cur.v, g)}${whereBox(id, s)}${wishBox(id)}
   ${compare(id, cur.v)}
   <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>Promedio</th></tr>${tq ? `<tr><th>TCGMatch</th>${[tq.low, tq.mkt, tq.mid].map(x => `<td class="num">${money(convert(x || null, 'CLP'))}</td>`).join('')}</tr>` : ''}<tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>${tq?.sn ? `<p class="dim" style="margin-bottom:10px">${+tq.sn} ${tq.sn === 1 ? 'venta' : 'ventas'} en TCGMatch en ${LANG[g].toLowerCase()}, precio típico <b class="num">${money(convert(tq.sm, 'CLP'))}</b></p>` : ''}
@@ -1067,7 +1139,7 @@ async function openScan(to) {
   scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=20');
+    scan.w = new Worker('escaner.js?v=21');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); else if (e.data.ready) { scan.ready = true; if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (scan.on) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.w.onerror = () => { scan.busy = false; scan.w = null; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1220,7 +1292,7 @@ const pull = () => { // conserva lo escrito antes de redibujar
 const ACT = {
   tab: e => { const go = () => { if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   share: () => { const l = shown(holdings()); shareText('Mis cartas', l.map(i => `${i.q} ${nameOf(i.c)} ${code(byId.get(i.c) || {})} (${stName(i.c, i.s)})${i.p != null ? ' ' + money(i.p) : ''}`).join('\n')); },
   sharewish: () => shareText('Busco', 'Busco:\n' + all('wish').map(r => `${nameOf(r.c)} · ${setLine(r.c)}`).join('\n')),
@@ -1264,7 +1336,7 @@ const ACT = {
     if (!prices.cards[e.c]) { const now = cur; fetchPrice(e.c).then(() => { if (cur === now && !cur.q[e.s]) { pull(); redraw(); $(`[data-pick=${e.s}]`)?.focus(); } }).catch(() => {}); }
   },
   line: e => { pull(); const l = cur.r[e.s], x = l[+e.i]; x.q += +e.d; if (e.s === 'out') x.q = Math.min(x.q, have(x.c, sk(x), cur.r.id)); if (x.q <= 0) l.splice(+e.i, 1); redraw(); },
-  savemov: () => { pull(); const r = cur.r; if (!r.in.length && !r.out.length) return toast('Agrega al menos una carta'); for (const l of [...r.in, ...r.out]) if (!(l.u > 0)) { const p = lp(l); if (p > 0) l.u = Math.round(p * 100) / 100; } close(); put(r, `${r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
+  savemov: () => { pull(); const r = cur.r; if (!r.in.length && !r.out.length) return toast('Agrega al menos una carta'); for (const l of [...r.in, ...r.out]) if (!(l.u > 0)) { const p = lp(l); if (p > 0) l.u = Math.round(p * 100) / 100; } close(); const off = recs.has(r.id) || r.kind === 'add' ? [] : r.out.map(l => [recs.get(offId(l.c, sk(l))), l.q]).filter(([o]) => o && !o.del).map(([o, n]) => o.q > n ? { ...o, q: o.q - n } : { ...o, del: 1 }); putAll([r, ...off], `${r.kind === 'add' ? 'Ajuste' : KIND[r.kind]} guardado`.replace(/(Venta|Compra) guardado/, '$1 guardada')); },
   del: () => { const r = recs.get(cur.r.id); close(); put({ ...r, del: 1 }, 'Eliminado'); },
   deck: e => openDeck(e.id),
   dimport: () => { pull(); const { ok, bad } = parseList($('#dlist').value); if (!ok.length) return toast('No encontré cartas en esa lista'); cur.r.lines = ok; drawDeck(); if (bad.length) toast(`${bad.length} sin reconocer: ${bad[0]}`); },
@@ -1331,6 +1403,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { sel = 0; limit = 120; if (tab !== 'find') { tab = 'find'; ls.set('tab', tab); render(); scrollTo(0, 0); } else showRes(); }
   else if (t.dataset.pick) { cur.q[t.dataset.pick] = t.value; $('#pick-' + t.dataset.pick).innerHTML = picks(t.dataset.pick); }
+  else if (t.id === 'oq') { oq = t.value; $('#opk').innerHTML = pickOffer(); } else if (t.id === 'otit' || t.id === 'ocon') ls.set(t.id, t.value);
   else if (t.id === 'pkq') { bk.q = t.value; $('#pkl').innerHTML = pickList(); }
   else if (t.id === 'cash') cur.auto = false;
   else if (t.id === 'dopp') { du.opp = t.value; saveDu(); for (const b of document.querySelectorAll('[data-a=duopp]')) { b.classList.toggle('on', norm(b.dataset.v) === norm(t.value)); b.hidden = !norm(b.dataset.v).includes(norm(t.value)); } }
@@ -1348,7 +1421,9 @@ document.addEventListener('change', e => {
   if (e.target.dataset.to !== undefined && v !== '-') moveTo(cur.c, sk({ c: cur.c, v: cur.v, g: isJa(cur.c) ? 'ja' : cur.g, k: cur.kd }), e.target.dataset.to, e.target.dataset.i, v);
   if (id === 'sinto') { scan.into = v; ls.set('sinto', v); scanBar(); } if (id === 'sold') { scan.old = v === '1'; ls.set('sold', scan.old ? '1' : ''); }
   if (id === 'dumin') { const k = (+v - du.min) * 6e4; du.min = +v; if (du.end) du.end += k; else du.left += k; du.rang = left() <= 0; saveDu(); tickDu(); }
-  if (e.target.dataset.cost) saveCost(e.target); if (id === 'gsort') { gsort = v; render(); }
+  if (id === 'odup' && v) dupOffers(+v); if (id === 'ofmt') { ofmt = v; ls.set('ofmt', v); }
+  if (id === 'oadj' && v) putAll(offers().map(({ r }) => ({ ...r, val: nice(stPrice(r.c, r.st) == null ? null : stPrice(r.c, r.st) * v), cur: cur1() })), 'Precios cambiados');
+  if (e.target.dataset.offer) saveOffer(e.target); if (e.target.dataset.cost) saveCost(e.target); if (id === 'gsort') { gsort = v; render(); }
   if (id === 'span') { span = +v; render(); }
   if (id === 'wmax') { const w = recs.get('wish:' + cur.c); if (w) put({ ...w, max: Math.max(0, +v || 0), cur: conf().cur }, +v > 0 ? 'Te aviso cuando llegue a ese precio' : 'Sin precio máximo'); }
   if (id === 'tdeck') { $('#tdnl').hidden = !!v; if (!v) $('#tdn').focus(); }
@@ -1373,7 +1448,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && found[sel] && q.value.trim()) { e.preventDefault(); tap(found[sel].id, modeFor(found[sel].id), 1); q.select(); }
     if (e.key === 'Escape') { q.value = ''; search(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, Math.min(found.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); showRes(true); $('#res .sel')?.scrollIntoView({ block: 'nearest' }); }
-  } else if (e.key === 'Enter' && e.target.dataset?.cost) { const l = [...document.querySelectorAll('.gc')], n = l[l.indexOf(e.target) + 1]; if (n) n.focus(); else e.target.blur(); }
+  } else if (e.key === 'Enter' && (e.target.dataset?.cost || e.target.dataset?.offer)) { const l = [...document.querySelectorAll('.gc')], n = l[l.indexOf(e.target) + 1]; if (n) n.focus(); else e.target.blur(); }
   else if (e.key === 'Enter' && e.target.dataset?.pick) $('#pick-' + e.target.dataset.pick + ' [data-a=pick]')?.click();
 });
 document.addEventListener('error', e => { // sin imagen: muestra el nombre

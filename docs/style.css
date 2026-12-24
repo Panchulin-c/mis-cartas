@@ -206,3 +206,7 @@ nav button{align-items:center;align-content:center}
 .gask{margin-bottom:16px}.gask h2{margin:0;font-size:18px}.gask .row{border-color:var(--line)}.gc{width:112px;flex:none}.gc.ok{border-color:var(--win)}
 .gx{text-align:end;flex:none}.gx small{display:block;font-weight:500;font-size:13px}
 .gask .two button:not(.pri){background:var(--bg)}.gask .two button{padding-inline:8px}
+.osl.on .pic{outline:4px solid var(--yel);outline-offset:1px}.osl.on .q{background:var(--win);color:var(--bg)}
+.ofr{border-bottom:1px solid var(--line);padding-bottom:10px}.ofr .row{border:0}.ofa{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:52px}.ofa button{min-height:40px}
+.ofi{margin-bottom:16px}.ofi h2{margin:0;font-size:18px}.opv{display:grid;gap:12px}.opv img{width:100%;border-radius:12px;display:block}
+.ofa{padding-left:0}
