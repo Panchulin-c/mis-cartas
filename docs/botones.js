@@ -1,8 +1,8 @@
 'use strict';
 /* Botones a tu gusto en Inicio. Se carga antes que app.js. Registro pref:quick { l: [claves en orden] } */
 const QBASE = [['scan', 'Escanear', 'scan'], ['qfocus', 'Buscar carta', 'find'], ['mov:sale', 'Vender', 'sale'], ['mov:trade', 'Cambiar', 'trade'], ['go:games:log', 'Anotar partida', 'game'], ['pack', 'Abrir sobres', 'pack']], QMAX = 9;
-const QICON = { store: 'cards', donde: 'find', trainlist: 'star', quests: 'star', duel: 'duel', live: 'live', vslist: 'star', betterlist: 'deck', 'go:cards:wish': 'find', labels: 'cards', lector: 'scan' };
-const QSHORT = { 'go:decks:meta': 'Mazos recomendados', 'go:cards:cards': 'Mis cartas', trainlist: 'Entrenar', live: 'TCG Live', 'show3:mine': 'Vitrina 3D', vslist: 'Planes', store: 'Guardar cartas' };
+const QICON = { store: 'cards', donde: 'find', trainlist: 'star', quests: 'star', duel: 'duel', live: 'live', vslist: 'star', betterlist: 'deck', 'go:cards:wish': 'find', labels: 'cards', lector: 'scan', voz: 'mic' };
+const QSHORT = { 'go:decks:meta': 'Mazos recomendados', 'go:cards:cards': 'Mis cartas', trainlist: 'Entrenar', live: 'TCG Live', voz: 'Hablar partida', 'show3:mine': 'Vitrina 3D', vslist: 'Planes', store: 'Guardar cartas' };
 let qAllMemo = null; const qAll = () => qAllMemo ||= (() => { // [clave, nombre, icono, grupo]
   const L = QBASE.map(x => [...x, 'Rápido']), had = new Set(L.map(x => x[0])); L.push(['mov:buy', 'Comprar', 'cart', 'Rápido']);
   for (const [t, i, l] of MAP) for (const [n, a, v] of l) { const k = a.includes(':') ? 'go:' + a : v ? `${a}:${v}` : a; if (!had.has(k)) { had.add(k); L.push([k, n, QICON[k] || i, t]); } } return L;
