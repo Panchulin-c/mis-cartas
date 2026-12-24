@@ -39,7 +39,7 @@ const ICON = {
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const MAP = [['Mi colección', 'cards', [['Mis cartas', 'cards:cards'], ['Carpetas y cajas', 'cards:bind'], ['Guardar mis cartas', 'store'], ['¿Dónde está?', 'donde'], ['Avance por expansión', 'cards:sets'], ['Cartas que busco', 'cards:wish'], ['Cartas prestadas', 'loans'], ['Compartir mis cartas', 'share'], ['Vitrina 3D', 'show3', 'mine'], ['Pegar una lista', 'paste']]],
   ['Comprar y vender', 'trade', [['Historial', 'movs:hist'], ['Mi lista en venta', 'movs:offer'], ['Sobres abiertos', 'movs:packs'], ['Mi ganancia', 'movs:gain']]],
-  ['Mazos', 'deck', [['Mis mazos', 'decks:mine'], ['Recomendados de torneos', 'decks:meta']]],
+  ['Mazos', 'deck', [['Mis mazos', 'decks:mine'], ['Mejorar un mazo', 'betterlist'], ['Recomendados de torneos', 'decks:meta']]],
   ['Jugar', 'cup', [['Partidas', 'games:log'], ['Modo partida', 'duel'], ['Planes contra cada mazo', 'vslist'], ['Traer de TCG Live', 'live'], ['Torneos', 'games:tour'], ['Calendario', 'games:cal'], ['Estadísticas', 'games:stats'], ['Tu año Pokémon', 'year']]]];
 const homeMap = () => `<h2>Todo lo que puedes hacer</h2><div class="hmap">${MAP.map(([t, i, l]) => `<section><h3>${ic(i)}${t}</h3>${l.map(([n, a, v]) => a.includes(':') ? `<button data-a="go" data-v="${a}">${n}</button>` : `<button data-a="${a}"${v ? ` data-v="${v}"` : ''}>${n}</button>`).join('')}</section>`).join('')}</div>`;
 function homeHtml() {

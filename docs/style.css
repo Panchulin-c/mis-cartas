@@ -415,3 +415,8 @@ select{appearance:none;-webkit-appearance:none;padding-right:34px;background-ima
 @media(max-width:599px){.gdf{flex-basis:92px}.gdx{padding:10px}.gdp{grid-template-columns:repeat(var(--k),36px)}}
 #sheet:has(.gdb) #toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 @media(min-width:800px){#sheet:has(.gdb) #toast{bottom:calc(4dvh + 92px)}}
+
+/* qué cambiar en tu mazo */
+.btn0{margin:0}.btr{display:flex;align-items:center;gap:12px;width:100%;text-align:start;font-weight:400;padding:12px;border-radius:18px;margin-bottom:10px;outline-offset:-3px}.btr.on{outline:3px solid var(--win)}.bts{flex:1;min-width:0;display:grid;gap:10px}.btc{display:flex;align-items:center;gap:12px}.btc .pic{width:48px;flex:none}.btc.no .pic{filter:grayscale(1);opacity:.65}.btc>div:last-child{min-width:0;display:grid;gap:1px}.btc strong{line-height:1.2}.btc small{font-size:14px;color:var(--dim)}.btc small:first-child{font-weight:700}.btc.si small:first-child{color:var(--win)}.btc.no small:first-child,.btc small.loss{color:var(--loss)}.btr>em{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid light-dark(#8b95b3,#7482ad);display:grid;place-items:center;font-style:normal;font-weight:800}.btr.on>em{background:var(--win);border-color:var(--win);color:var(--bg)}
+.gdb.two{flex-wrap:nowrap}.gdb.two>button:first-child{flex:0 1 110px}.gdb :disabled{opacity:.5}
+@media(min-width:560px){.bts{grid-template-columns:1fr 1fr;align-items:center}}

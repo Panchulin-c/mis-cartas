@@ -12,6 +12,12 @@ const cat = JSON.parse(fs.readFileSync('docs/catalog.json', 'utf8')), byCode = n
 for (const c of cat.cards) { const s = cat.sets[c[0]]; if (/^(ja:|liga)/.test(s[0])) continue; const id = s[0] + '-' + c[1]; nameOf.set(id, c[2]); const k = `${s[4]} ${c[1].replace(/^0+(?=.)/, '')}`.toLowerCase(); (byCode.get(k) || byCode.set(k, []).get(k)).push(id); byName.set(bare(c[2]), id); }
 const idOf = x => { const n = bare(x.name); return byCode.get(`${x.set} ${String(x.number).replace(/^0+(?=.)/, '')}`.toLowerCase())?.find(id => bare(nameOf.get(id)) === n) || byName.get(n) || null; };
 
+// - docs/listas.json: { at, c: [idCarta], l: [[puesto, jugadores, fecha, carta, cantidad, carta, cantidad...]] } las mejores listas de cada mazo, para comparar
+function saveLists(D) {
+  const c = new Map(), l = [], no = id => c.get(id) ?? c.set(id, c.size).get(id);
+  for (const d of [...D.values()].sort((a, b) => b.n - a.n).slice(0, 60)) { const seen = new Set(); for (const x of d.all.sort((a, b) => b.score - a.score)) { const k = JSON.stringify([...x.l].sort()); if (seen.has(k)) continue; seen.add(k); l.push([...x.src, ...x.l.flatMap(([id, q]) => [no(id), q])]); if (seen.size >= 16) break; } }
+  fs.writeFileSync('docs/listas.json', JSON.stringify({ at: TODAY, c: [...c.keys()], l })); console.log(`Listas para comparar: ${l.length}`);
+}
 async function online() {
 const since = Date.now() - DAYS * 864e5;
 const list = (await get(`${api}?game=PTCG&format=STANDARD&limit=300`)).filter(t => t.format === 'STANDARD' && t.players >= MIN && +new Date(t.date) > since && +new Date(t.date) < Date.now() - 6 * 36e5).sort((a, b) => b.players - a.players).slice(0, MAX);
@@ -20,17 +26,19 @@ await pool(list, 4, async t => {
   const s = await get(`${api}/${t.id}/standings`).catch(e => (console.log(e.message), [])); let k = 0;
   for (const p of s) {
     if (!p.deck?.id || p.deck.id === 'other' || !p.record) continue; k++;
-    const d = D.get(p.deck.id) || D.set(p.deck.id, { id: p.deck.id, name: p.deck.name, ic: p.deck.icons?.[0] || '', n: 0, w: 0, g: 0, best: null }).get(p.deck.id), r = p.record;
+    const d = D.get(p.deck.id) || D.set(p.deck.id, { id: p.deck.id, name: p.deck.name, ic: p.deck.icons?.[0] || '', n: 0, w: 0, g: 0, best: null, all: [] }).get(p.deck.id), r = p.record;
     d.n++; d.w += r.wins; d.g += r.wins + r.losses + r.ties;
     if (!p.decklist || !p.placing) continue; const l = new Map(); let q = 0, ok = true;
     for (const x of Object.values(p.decklist).flat()) { const id = idOf(x); q += x.count; if (id) l.set(id, (l.get(id) || 0) + x.count); else { ok = false; unknown.add(`${x.name} ${x.set} ${x.number}`); } }
     const score = Math.log2(t.players / p.placing) + (r.wins - r.losses) / 20; // mejor resultado, contando el tamaño del torneo
+    if (ok && q === 60) d.all.push({ score, src: [p.placing, t.players, t.date.slice(0, 10)], l: [...l] });
     if (ok && q === 60 && (!d.best || score > d.best.score)) d.best = { score, src: [t.id, p.placing, t.players, t.date.slice(0, 10)], l: [...l] };
   }
   if (k) { total += k; used++; }
 });
 const top = [...D.values()].filter(d => d.best).sort((a, b) => b.n - a.n).slice(0, TOP);
 if (used < 8 || top.length < TOP) throw new Error(`pocos datos (${used} torneos, ${top.length} mazos)`);
+saveLists(D);
 const dates = list.map(t => t.date.slice(0, 10)).sort();
 console.log(`En línea: ${used} torneos, ${total} jugadores, ${D.size} mazos distintos`, [...unknown].slice(0, 10));
 return { at: TODAY, from: dates[0], t: used, n: total, decks: top.map(d => ({ id: d.id, name: d.name, c: cover(d), n: d.n, w: Math.round(d.w / d.g * 1000) / 10, src: d.best.src, l: d.best.l })) };
