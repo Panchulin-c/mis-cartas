@@ -14,6 +14,8 @@ jobs:
         if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node japon.mjs || true
         if: github.event.schedule != '17 9 * * 0,2,3,5,6'
+      - run: node rotacion.mjs || true
+        if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node liga.mjs || true
         if: github.event.schedule != '17 9 * * 0,2,3,5,6'
       - run: node meta.mjs || true

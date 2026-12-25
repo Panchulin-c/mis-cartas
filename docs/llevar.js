@@ -1,0 +1,31 @@
+'use strict';
+/* ¿Qué mazo llevo hoy?: compara mis mazos contra lo que se espera en una tienda. Se carga antes que app.js. Usa fieldOf y bestDeck de competir.js. */
+function lvPlaces() { // tiendas donde he jugado y las de las ligas cerca
+  const m = new Map(), add = n => { const k = norm(n || '').trim(); if (k && !m.has(k)) m.set(k, n.trim()); }; for (const t of plans().filter(t => daysTo(t.date) <= 7)) add(t.place); for (const t of tours()) add(t.place); const near = new Set(m.values()); for (const s of Object.values(lig?.st || {})) add(s.n); return { mine: [...near], rest: [...m.values()].filter(x => !near.has(x)).sort((a, b) => a.localeCompare(b)) };
+}
+const lvTour = p => all('tour').filter(t => !done(t) && t.date >= today() && daysTo(t.date) <= 7 && norm(t.place || '').trim() === norm(p).trim()).sort((a, b) => a.date.localeCompare(b.date))[0];
+function lvRank(F) { // primero los que se pueden llevar y tienen partidas para opinar
+  const B = new Map(bestDeck(F).map(x => [x.d.id, x])); return all('deck').filter(d => (d.lines || []).some(l => l.c)).map(d => { const s = deckStat(d), b = B.get(d.id), o = rot ? deckRot(d).o : 0; return { d, s, b, o, can: s.n === 60 && !s.miss && !o, p: b ? Math.round(b.e * 100) : null }; }).sort((a, b) => b.can - a.can || !!b.b - !!a.b || (b.b?.e || 0) - (a.b?.e || 0) || a.s.miss - b.s.miss);
+}
+function drawLv() {
+  const P = lvPlaces(), p = cur.p, F = p ? fieldOf(p) : fieldAll(), st = p ? storeStat(p) : null, R = lvRank(F), ok = R.filter(x => x.can && x.b), a = ok[0], b = ok[1], tie = a && b && a.p - b.p <= 3, x = R.find(r => r.d.id === cur.d) || a || R[0], alt = R.filter(r => !r.can && r.b && (!a || r.p > a.p + 3)).sort((q, w) => w.p - q.p)[0], T = p && lvTour(p);
+  if (!R.length) return sheet(`${head('¿Qué mazo llevo hoy?')}<p>Primero guarda tus mazos con sus cartas.</p><button class="pri" data-a="deck" data-id="">Nuevo mazo</button>`);
+  const opt = l => l.map(n => `<option${n === p ? ' selected' : ''}>${esc(n)}</option>`).join(''), few = a && a.b.seen < 15;
+  const why = r => [r.s.n !== 60 && `Tiene ${r.s.n} cartas`, r.s.miss && `Te ${r.s.miss === 1 ? 'falta 1 carta' : `faltan ${r.s.miss} cartas`} (${money(r.s.cost)})`, r.o && `${r.o} ya no ${r.o === 1 ? 'es legal' : 'son legales'}`, !r.b && 'Faltan partidas para opinar', r.can && r.b && `Sale de ${r.b.seen} partidas`].filter(Boolean).join(' · ');
+  sheet(`${head('¿Qué mazo llevo hoy?')}<label>Dónde juegas<select id="lvp"><option value="">En cualquier parte</option>${P.mine.length ? `<optgroup label="Donde has jugado">${opt(P.mine)}</optgroup>` : ''}${P.rest.length ? `<optgroup label="Ligas cerca">${opt(P.rest)}</optgroup>` : ''}</select></label>
+  <div class="hv ${a ? 'ok' : 'mid'}"><strong>${a ? tie ? `${esc(a.d.name)} o ${esc(b.d.name)}: van parejos` : `Lleva ${esc(a.d.name)}` : 'Todavía no tengo cómo recomendarte'}</strong><span>${a ? `Ganarías cerca del ${a.p}% de tus partidas${b && !tie ? `; con ${esc(b.d.name)}, ${b.p}%` : ''}.${tie ? ' Lleva el que conozcas mejor.' : ''}${few ? ' Son pocas partidas: tómalo como una pista.' : ''}` : R.some(r => r.can) ? 'Marca al menos 5 partidas con un mazo, anotando el rival, y podré compararlos.' : 'Ninguno de tus mazos está completo y legal para llevarlo hoy.'}${alt ? ` ${esc(alt.d.name)} rendiría más (${alt.p}%), pero hoy no lo puedes llevar.` : ''}</span></div>
+  ${R.slice(0, 8).map(r => `<button class="vsr lvr${r === x ? ' on' : ''}" data-a="lvd" data-id="${esc(r.d.id)}" aria-pressed="${r === x}">${dart(artDeck(r.d).slice(0, 1)) || '<span class="das"><i class="da"></i></span>'}<span><strong>${esc(r.d.name)}</strong><small class="num">${why(r)}</small></span><b class="num">${r.p != null ? r.p + '%' : ''}</b></button>`).join('')}
+  <h2>Tus 3 rivales más probables</h2><p class="dim">Con ${esc(x.d.name)}. ${st?.n ? `Según ${st.n === 1 ? 'tu ronda' : `tus ${st.n} rondas`} en ${esc(p)} y lo que más se juega.` : `Según lo que más se juega en torneos${p ? '; aún no has anotado rivales ahí' : ''}.`}</p>
+  ${F.slice(0, 3).map(f => lvRival(f, x.d)).join('')}
+  <button class="pri big1" data-a="lvgo" data-id="${esc(x.d.id)}">${T ? `Llevar ${esc(x.d.name)} a ${esc(T.name)}` : `Jugar con ${esc(x.d.name)}`}</button>`);
+}
+function lvRival(f, d) { // rival con mi historial y mi plan
+  const L = vsGames(f.o, d.id), A = L.length ? L : vsGames(f.o), t = tally(A), n = vsNote(f.o, d.id), turn = vsTurn(A), W = {}; for (const g of A) if (g.why) W[g.why] = (W[g.why] || 0) + 1; const w = Object.entries(W).sort((a, b) => b[1] - a[1])[0], M0 = vsMeta(f.o), K = M0 ? vsPokes(M0).slice(0, 4) : [];
+  return `<section class="lvv"><div class="lvh">${dart(artText(f.o).slice(0, 1)) || '<span class="das"><i class="da"></i></span>'}<span><strong>${esc(f.o)}</strong><small class="num">${t.n ? `${wlt(t)}${L.length ? '' : ' con otros mazos'}` : 'Nunca has jugado contra él'}${f.here ? ` · te tocó ${f.here} ${f.here === 1 ? 'vez' : 'veces'} aquí` : ''}</small></span>${t.n ? `<b class="num">${t.pct}%</b>` : ''}</div>
+  ${turn ? `<p>${turn}.</p>` : ''}${w && w[1] > 1 ? `<p>Lo que más te ha hecho perder: ${WHY[w[0]].toLowerCase()}.</p>` : ''}${n ? `<p class="lvn">${esc(n)}</p>` : ''}${K.length ? `<div class="lvk"><small>Sus cartas clave</small>${K.map(l => `<button data-a="card" data-c="${esc(l.c)}" aria-label="Ver ${esc(nameOf(l.c))}">${pic(l.c)}</button>`).join('')}</div>` : ''}<button data-a="vs" data-v="${esc(f.o)}" data-id="${esc(d.id)}">${n ? 'Cambiar mi plan' : 'Escribir mi plan'}</button></section>`;
+}
+const LLEVAR = {
+  hoy: e => { if (cur?.k === 'vs') vsFlush(); const t = recs.get(e.id) || plans().find(t => t.place && daysTo(t.date) <= 7) || tours().find(t => t.place); cur = { k: 'hoy', p: t?.place?.trim() || '' }; drawLv(); $('#sheet').scrollTop = 0; if (!lig) { const me = cur; lgLoad().then(() => { if (cur === me && lig) reDraw(drawLv); }).catch(() => {}); } }, lvd: e => { cur.d = e.id; reDraw(drawLv); },
+  lvgo: e => { const T = cur.p && lvTour(cur.p); g.deck = e.id; if (T) { put({ ...T, deck: e.id, dname: '' }, 'Mazo elegido'); daySheet(T.id); } else { close(); tab = 'games'; gv.sub = 'log'; gv.id = ''; render(); scrollTo(0, 0); toast(`Vas con ${recs.get(e.id).name}`); } },
+};
+document.addEventListener('change', e => { if (e.target.id === 'lvp' && cur?.k === 'hoy') { cur.p = e.target.value; cur.d = ''; drawLv(); } });

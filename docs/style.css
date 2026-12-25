@@ -533,3 +533,8 @@ button.vtc.em{border:2px dashed color-mix(in srgb,var(--vi) 55%,#0000);font-size
 .slp{display:block;margin-top:7px;padding:5px;border-radius:8px;background:#c3cede80;box-shadow:inset 0 1px 4px #0b143040}.slp .pic{width:100%;border-radius:5%/3.6%}
 /* cambios con un amigo */
 .pale{border:2px solid var(--win);border-radius:20px;padding:4px 14px 14px;margin:14px 0}.pmi{display:flex;flex-wrap:wrap;gap:6px}.pmi .pic{width:52px}.guest [data-a=gcross]{margin:0 0 12px}
+/* rotación, qué mazo llevo, varios mazos */
+.vsr .opw{margin-top:4px}.opw .rtu{background:var(--loss)}.rtl{display:block;width:100%;text-align:start;margin:10px 0 0}
+.lvr{padding:8px 10px;border-radius:14px}.lvr small{white-space:normal}.lvr.on{background:var(--soft);outline:3px solid var(--win);outline-offset:-3px}
+.lvv{background:var(--soft);border-radius:18px;padding:14px;margin-bottom:12px;display:grid;gap:10px}.lvv p{margin:0}.lvv>button{background:var(--bg)}.lvh{display:flex;align-items:center;gap:12px}.lvh>span:not(.das){flex:1;min-width:0;display:grid}.lvh small,.lvk small{font-size:14px;color:var(--dim)}.lvh b{font-size:20px}.lvn{white-space:pre-line;border-left:4px solid var(--blue);padding-left:10px}
+.lvk{display:flex;flex-wrap:wrap;gap:8px}.lvk small{width:100%}.lvk button{padding:0;background:none;border-radius:6px}.lvk .pic{width:54px}
