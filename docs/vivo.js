@@ -28,7 +28,7 @@ function swapMain(h, soft) { // conserva las fotos ya cargadas y, si es el mismo
 let lastTab = '', entT = 0;
 function afterMain() { // entrada al cambiar de sección, contador del valor y estado de los datos
   const m = $('#main'); if (tab !== lastTab) { if (lastTab && !calm()) { m.classList.add('ent'); clearTimeout(entT); entT = setTimeout(() => m.classList.remove('ent'), 650); } lastTab = tab; }
-  countUp(); drawFresh(); watchMore();
+  paint(); countUp(); drawFresh(); watchMore();
 }
 
 /* ---------- el valor se mueve cuando cambia ---------- */

@@ -48,13 +48,13 @@ const all = type => [...recs.values()].filter(r => r.type === type && !r.del);
 
 function put(r, msg) {
   r = verPrep(r);
-  const old = recs.get(r.id);
+  const old = recs.get(r.id); soundFor(r, old);
   store({ ...r, t: Math.max(Date.now(), (old?.t || 0) + 1), dirty: 1 });
   changed();
   if (msg) toast(msg, () => put(old ? { ...old } : { ...r, del: 1 }));
 }
 function putAll(rs, msg) { // varios registros en un solo paso, con un solo Deshacer
-  rs = rs.map(verPrep);  const old = rs.map(r => recs.get(r.id) || { ...r, del: 1 }); for (const r of rs) store({ ...r, t: Math.max(Date.now(), (recs.get(r.id)?.t || 0) + 1), dirty: 1 });
+  rs = rs.map(verPrep);  const old = rs.map(r => recs.get(r.id) || { ...r, del: 1 }); if (rs.length < 40) { const m = rs.findIndex(r => r.type === 'mov'); if (m >= 0) soundFor(rs[m], recs.get(rs[m].id)); } for (const r of rs) store({ ...r, t: Math.max(Date.now(), (recs.get(r.id)?.t || 0) + 1), dirty: 1 });
   changed(); if (msg) toast(msg, () => putAll(old));
 }
 function changed() { stockMemo = null; render(); questSoon(); clearTimeout(syncT); syncT = setTimeout(sync, 2500); clearTimeout(priceT); priceT = setTimeout(() => loadPrices(), 400); }
@@ -686,7 +686,7 @@ document.addEventListener('dragend', () => { bk.drag = -1; });
 const VIEWS = {
   home: homeHtml,
   cards() {
-    if (sub === 'dex') return dexHtml();
+    if (sub === 'dex') return dexHtml(); if (sub === 'vit') return vitHtml();
     const items = holdings(), total = worth(items), n = units(items), wish = all('wish');
     const sw = `<div class="seg subs" role="group" aria-label="Ver">${[['cards', 'Mis cartas'], ['bind', 'Carpetas'], ['sets', 'Expansiones'], ['wish', `Busco${wish.length ? ` (${wish.length})` : ''}`]].map(([k, t]) => `<button data-a="sub" data-v="${k}" class="${sub === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     if (sub === 'wish') return sw + wishHtml(wish);
@@ -1123,7 +1123,7 @@ async function openSettings() {
   <div class="two"><label>Moneda<select id="cur">${['CLP', 'USD', 'EUR'].map(x => `<option${x === c.cur ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
   <label class="full">Precio de referencia<select id="src">${opts({ auto: 'TCGMatch (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
   <p class="dim">TCGMatch son precios de Chile, por idioma, y se revisan una vez al día. Si no hay, se usa TCGplayer para inglés y Cardmarket para español, portugués y japonés, convertidos a tu moneda.</p>
-  <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="inv">Inventario en PDF</button><button data-a="json">Descargar respaldo</button></div><div class="two"><button data-a="hset">Ordenar Inicio</button><button data-a="bud">Presupuesto</button></div>
+  <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="inv">Inventario en PDF</button><button data-a="json">Descargar respaldo</button></div><div class="two"><button data-a="hset">Ordenar Inicio</button><button data-a="fav">Pokémon favorito</button><button data-a="bud">Presupuesto</button></div>
   <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
   if (key) drawPair(); else $('#pair').innerHTML = '<button class="pri" style="width:100%" data-a="connect">Conectar tus equipos</button>';
 }
@@ -1145,7 +1145,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=48');
+    scan.w = new Worker('escaner.js?v=49');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1365,7 +1365,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
