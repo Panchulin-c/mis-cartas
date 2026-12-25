@@ -63,9 +63,9 @@ let priceT;
 /* ---------- sincronización con GitHub ---------- */
 const OWNER = 'Panchulin-c', REPO = 'mis-cartas-datos';
 const FILE = `https://api.github.com/repos/${OWNER}/${REPO}/contents/db.json`;
-const urlKey = guest ? '' : new URLSearchParams(location.hash.slice(1)).get('k') || '';
-let key = guest ? '' : (navigator.standalone === true && ls.get('key') != null ? ls.get('key') : urlKey || ls.get('key')) || ''; // ya instalada en iPhone manda lo guardado, no la dirección con que se instaló
-if (key) ls.set('key', key);
+const urlKey = guest || NUBE ? '' : new URLSearchParams(location.hash.slice(1)).get('k') || '';
+let key = guest ? '' : NUBE ? nbStart() : (navigator.standalone === true && ls.get('key') != null ? ls.get('key') : urlKey || ls.get('key')) || ''; // ya instalada en iPhone manda lo guardado, no la dirección con que se instaló
+if (key && !NUBE) ls.set('key', key);
 hideKey();
 let syncT, syncing = false, online = null, problem = '', etag = '', sha = '', wait = 0;
 const gh = (url, o = {}) => fetch(url, { cache: 'no-store', ...o, headers: { authorization: 'Bearer ' + key, accept: 'application/vnd.github+json', ...o.headers }, signal: AbortSignal.timeout(20000) });
@@ -74,6 +74,7 @@ const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g
 function fail(msg) { const e = new Error(msg); e.known = true; return e; }
 
 async function pull0() { // trae lo que hicieron los otros equipos
+  if (NUBE) return nbPull();
   const r = await gh(FILE, etag ? { headers: { 'if-none-match': etag } } : {});
   if (r.status === 304) return;
   if (r.status === 401) throw fail('La clave no sirve o venció. Crea una nueva en Ajustes.');
@@ -97,6 +98,7 @@ async function pull0() { // trae lo que hicieron los otros equipos
   sha = f.sha; etag = tag;
 }
 async function push() { // siempre después de pull0: sube el conjunto completo
+  if (NUBE) return nbPush();
   const list = [...recs.values()].map(({ dirty, rev, ...x }) => x), sent = [...recs.values()].filter(x => x.dirty).map(x => [x.id, x.t]);
   if (!sent.length) return;
   const doc = '{"recs":{\n' + list.map(x => JSON.stringify(x.id) + ':' + JSON.stringify(x)).join(',\n') + '\n}}';
@@ -122,6 +124,7 @@ function setOnline(v, force) { if (online !== v || force) { online = v; softRend
 /* ---------- TCGMatch: lo consulta un proceso del repositorio privado y deja tcgmatch.json ---------- */
 let tm = { cards: {} }, tmTag = '', tmAt = 0;
 async function loadTm() {
+  if (NUBE) return nbTm();
   if (!key || Date.now() - tmAt < 25000) return; tmAt = Date.now();
   try {
     const r = await gh(FILE.replace('db.json', 'tcgmatch.json'), { headers: { accept: 'application/vnd.github.raw+json', ...(tmTag ? { 'if-none-match': tmTag } : {}) } });
@@ -195,6 +198,7 @@ function snap() { // un registro por día; se corrige si cambió la cantidad de 
 /* ---------- conectar un equipo ---------- */
 const TOKEN_URL = `https://github.com/settings/personal-access-tokens/new?name=Mis+cartas&target_name=${OWNER}&expires_in=365&contents=write`;
 function needKey() {
+  if (NUBE) return key ? openSettings() : nbSheet();
   cur = { k: 'key' };
   sheet(`${head('Conectar tus equipos')}<p>La clave se crea una sola vez. Si ya conectaste otro equipo, escanea el QR que aparece en sus Ajustes.</p>
   <ol><li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Abre GitHub para crear la clave</a>.</li><li>En <b>Repository access</b> marca <b>Only select repositories</b> y elige <b>${REPO}</b>.</li><li>En <b>Permissions</b>, revisa que <b>Contents</b> diga <b>Read and write</b>.</li><li>Toca <b>Generate token</b>, copia la clave y pégala aquí.</li></ol>
@@ -523,7 +527,7 @@ let lastH = '';
 function render(soft) { // soft: llegó algo de fuera; si no cambia nada en pantalla, no se toca
   if (guest) return guestRender();
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.v === tab);
-  const h = (!key ? '<div class="note"><span>Por ahora se guarda solo en este equipo.</span><button class="pri" data-a="connect">Conectar</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
+  const h = (!key ? '<div class="note"><span>' + (NUBE ? nbNote() : 'Por ahora se guarda solo en este equipo.') + '</span><button class="pri" data-a="connect">' + (NUBE ? 'Entrar' : 'Conectar') + '</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
   if (soft === true && h === lastH && !$('#main').inert && !$('#main .er')) return drawFresh();
   swapMain(h, soft === true); lastH = h; afterMain();
   if (tab === 'find') lazyPrices();
@@ -1129,10 +1133,11 @@ async function openSettings() {
   <label class="full">Precio de referencia<select id="src">${opts({ auto: 'TCGMatch (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
   <p class="dim">TCGMatch son precios de Chile, por idioma, y se revisan una vez al día. Si no hay, se usa TCGplayer para inglés y Cardmarket para español, portugués y japonés, convertidos a tu moneda.</p>
   <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="inv">Inventario en PDF</button><button data-a="json">Descargar respaldo</button></div><div class="two"><button data-a="hset">Ordenar Inicio</button><button data-a="fav">Pokémon favorito</button><button data-a="bud">Presupuesto</button></div>
-  <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
-  if (key) drawPair(); else $('#pair').innerHTML = '<button class="pri" style="width:100%" data-a="connect">Conectar tus equipos</button>';
+  <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key && NUBE ? '<button data-a="nbpass">Cambiar contraseña</button><button class="loss" data-a="nbleave">Salir de mi cuenta</button><p class="dim">Al salir, tus cartas se quitan de este equipo y siguen en tu cuenta.</p>' : key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
+  if (key) drawPair(); else $('#pair').innerHTML = '<button class="pri" style="width:100%" data-a="connect">' + (NUBE ? 'Entrar a mi cuenta' : 'Conectar tus equipos') + '</button>';
 }
 function drawPair() { // el QR lleva la clave en el #, que nunca se envía al servidor
+  if (NUBE) return nbPair();
   const q = qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#k=' + key); q.make();
   $('#pair').innerHTML = `<div style="display:grid;gap:10px"><h2 style="margin:0">Abrir en otro equipo</h2><p>Escanea este código con el celular. No lo compartas: da acceso a tu colección.</p><div id="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>${iosWeb() ? '<button data-a="install">Agregar la app a mi inicio</button>' : ''}</div>`;
 }
@@ -1150,7 +1155,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=53');
+    scan.w = new Worker('escaner.js?v=54');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1370,7 +1375,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) { const x = document.startViewTransition(go); x.ready.catch(() => {}); x.finished.catch(() => {}); } else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, ...NUBE_, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1546,7 +1551,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'rot', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
   Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig; rot = K.rot || rot;
   const c = K.catalog; if (c) useCatalog(c);
-  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet();
+  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet(); if (NUBE && !key && !recs.size) nbSheet(nbInv ? 'up' : 'in');
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);

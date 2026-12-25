@@ -66,6 +66,7 @@ const have1 = k => { const [c, v, g] = unTag(k).split('|'); return Object.entrie
 const iosWeb = () => navigator.standalone === false && navigator.maxTouchPoints > 1; // en iPhone la app instalada guarda aparte: la dirección le lleva la clave solo al instalarla
 function hideKey() { if (location.hash.startsWith('#k=')) history.replaceState(null, '', location.pathname); }
 function installSheet() {
+  if (NUBE) return nbInstall();
   if (!key) return; history.replaceState(null, '', location.pathname + '#k=' + key); cur = { k: 'inst' };
   sheet(`${head('Déjala en tu inicio')}<ol><li>Toca <b>Compartir</b> en la barra de Safari.</li><li>Elige <b>Agregar a inicio</b> y confirma.</li><li>Vuelve aquí y toca <b>Listo</b>.</li></ol><p>Mientras esta ventana está abierta, la dirección lleva tu clave. No se la envíes a nadie.</p><button class="pri big1" data-a="close">Listo</button>`);
 }
