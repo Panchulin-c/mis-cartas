@@ -231,6 +231,9 @@ async function loadCatalog() { // se revisa al cambiar la versión de la app o c
   ]);
   if (ok) ls.set('chk', VER + '|' + Date.now());
 }
+let mWords = '', mWordsOf = null; // todas las palabras del catálogo, para saber al tiro si algo no existe
+function wordsIdle() { const l = cards, w = new Set(); let i = 0; if (mWordsOf === l || !l.length) return; const step = () => { if (cards !== l) return wordsIdle(); for (const n = i + 3000; i < n && i < l.length; i++) for (const x of l[i].hay.split(' ')) w.add(x); if (i < l.length) return setTimeout(step, 30); mWords = [...w].join(' '); mWordsOf = l; }; step(); }
+let mLast = null; const M_ODD = /^(liga|prer|regio|three|four|museum)/; // palabras con regla propia: se revisa todo
 function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar, ver
   const toks = norm(q).split(/\s+/).filter(Boolean);
   let num = null, total = null; const words = [];
@@ -238,8 +241,10 @@ function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar
     const m = t.match(/^([a-z]*\d+[a-z]?)\/([a-z-]*\d+)$/);
     if (m) { num = m[1].replace(/^0+(?=.)/, ''); total = +m[2].replace(/\D/g, ''); } else words.push(t);
   }
-  const full = `|${words.join(' ')}|`, st = stock(), out = [], bit = { n: 1, h: 2, r: 4, f: 8 }[f.ver];
-  for (const c of cards) {
+  if (mWordsOf === cards && words.some(w => /^[a-z]{4,}$/.test(w) && !M_ODD.test(w) && !mWords.includes(w))) return [];
+  const full = `|${words.join(' ')}|`, st = stock(), out = [], bit = { n: 1, h: 2, r: 4, f: 8 }[f.ver], lw = words.at(-1) || '', key = num === null && lw && JSON.stringify([f, words.slice(0, -1)]), L = mLast;
+  const from = key && L && L.key === key && L.cards === cards && L.st === st && L.liga === liga && L.pre === pre && L.lw.length > 2 && lw.startsWith(L.lw) && /^[a-z]+$/.test(lw) && !M_ODD.test(lw) ? L.out : cards;
+  for (const c of from) {
     if (f.ja !== undefined && c.set.ja !== f.ja) continue;
     if (f.own && !st.has(c.id)) continue;
     if (f.set && c.set.id !== f.set) continue;
@@ -265,7 +270,7 @@ function match(q, f = {}) { // f: own, ja (true|false|undefined), set, type, rar
     if (words.length && `|${c.nm}|`.includes(full)) score += 2; // el nombre exacto va antes que los que solo lo contienen
     if (ok) { c.score = score; out.push(c); }
   }
-  return out.sort((a, b) => b.score - a.score);
+  mLast = key ? { key, lw, cards, st, liga, pre, out: out.slice() } : null; return out.sort((a, b) => b.score - a.score);
 }
 const find = (q, f, max = 40) => q.trim() ? match(q, f).slice(0, max) : [];
 const nameOf = c => byId.get(c)?.es || c;
@@ -692,14 +697,14 @@ const VIEWS = {
     if (sub === 'wish') return sw + wishHtml(wish);
     if (!items.length) return (wish.length ? sw : '') + empty(cards.length ? 'Busca tu primera carta arriba. El número impreso es lo más rápido, por ejemplo 125/197. Toca + por cada copia.' : 'Cargando el catálogo de cartas.', '<div class="two"><button class="pri" data-a="tab" data-v="find">Explorar expansiones</button><button data-a="paste">Pegar una lista</button></div>');
     if (sub === 'bind') return (bk.id ? '' : sw) + binders();
-    if (sub === 'sets') return `${sw}<button class="pri big1 dxb" data-a="dex">Ver mi Pokédex</button>${albums()}`;
+    if (sub === 'sets') return `${sw}${famBar('sets')}${albums()}`;
     const miss = items.filter(i => i.p == null).length, owned = [...new Set(items.map(i => byId.get(i.c)?.s).filter(x => x != null))].sort((a, b) => b - a), hit = wish.filter(wished).length;
     const list = shown(items).filter(i => !typeF || tyOf(byId.get(i.c)) === typeF), perLang = Object.entries(LANG).map(([k, t]) => [t, items.filter(i => i.g === k)]).filter(x => x[1].length), last = Math.max(0, ...items.map(i => prices.cards[i.c]?.at || 0));
     const have = new Set(items.map(i => tyOf(byId.get(i.c)))), nf = !!setF + !!langF;
     return `${sw}<div class="sum"><h1 class="num">${money(total)}</h1><p>${n} cartas, ${items.length} distintas<br><span class="dim">${last ? 'Precios del ' + new Date(last).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Buscando precios'}${miss ? ` · ${miss} sin precio` : ''}</span>${(n => n ? `<br><button class="link" data-a="odds">${n === 1 ? '1 precio raro sin sumar' : `${n} precios raros sin sumar`}</button>` : '')(items.filter(i => i.odd).length)}</p></div>
-    ${typeDots('tyf', typeF, have)}
+    ${secBar('cards')}${typeDots('tyf', typeF, have)}
     <div class="tools bar1"><select id="sort" aria-label="Ordenar">${opts({ value: 'Más caras', name: 'Nombre', set: 'Expansión', qty: 'Cantidad', dup: 'Solo repetidas' }, sort)}</select><button data-a="msel" class="${msel ? 'act' : ''}">Elegir</button><button data-a="morec" class="${moreC || nf ? 'act' : ''}" aria-expanded="${moreC}">${moreC ? 'Cerrar' : `Opciones${nf ? ` (${nf})` : ''}`}</button></div>
-    ${moreC ? `<div class="log flt"><label>Expansión<select id="setf"><option value="">Todas</option>${owned.map(s => `<option value="${esc(sets[s].id)}"${sets[s].id === setF ? ' selected' : ''}>${esc(sets[s].es)}</option>`).join('')}</select></label><label>Idioma<select id="langf">${opts({ '': 'Todos', ...LANG, x: 'Sin idioma' }, langF)}</select></label><button data-a="refresh">${prices.busy ? 'Actualizando' : 'Actualizar precios'}</button><button data-a="share">Compartir</button><button data-a="paste">Pegar lista</button><button data-a="show3" data-v="mine">Vitrina 3D</button>${perLang.length > 1 ? `<p class="num" style="grid-column:1/-1">${perLang.map(([t, l]) => `${t} <b>${money(worth(l))}</b>`).join(' · ')}</p>` : ''}</div>` : ''}
+    ${moreC ? `<div class="log flt"><label>Expansión<select id="setf"><option value="">Todas</option>${owned.map(s => `<option value="${esc(sets[s].id)}"${sets[s].id === setF ? ' selected' : ''}>${esc(sets[s].es)}</option>`).join('')}</select></label><label>Idioma<select id="langf">${opts({ '': 'Todos', ...LANG, x: 'Sin idioma' }, langF)}</select></label><button data-a="refresh">${prices.busy ? 'Actualizando' : 'Actualizar precios'}</button>${perLang.length > 1 ? `<p class="num" style="grid-column:1/-1">${perLang.map(([t, l]) => `${t} <b>${money(worth(l))}</b>`).join(' · ')}</p>` : ''}</div>` : ''}
     ${list.length ? '' : '<p class="dim">Ninguna carta con esos filtros.</p>'}${selBar(list)}<div class="grid">${list.slice(0, limit).map(i => stackCard(i, i.p)).join('')}</div>
     ${list.length > limit ? `<div class="tools"><button data-a="more">Mostrar más</button></div>` : ''}`;
   },
@@ -719,7 +724,7 @@ const VIEWS = {
     const mon = today().slice(0, 7), sum = f => l.filter(f).reduce((s, r) => s + signed(r), 0);
     const head = `<div class="quick q3"><button class="pri" data-a="mov" data-v="sale">${ic('sale')}<span>Vender</span></button><button data-a="mov" data-v="trade">${ic('trade')}<span>Cambiar</span></button><button data-a="mov" data-v="buy">${ic('cart')}<span>Comprar</span></button></div>`;
     if (!l.length) return sw + head + '<br>' + empty('Aquí quedan tus ventas, cambios y compras. El stock se ajusta solo.');
-    return sw + `<div class="sum"><h1 class="num">${money(sum(r => r.kind === 'sale' && r.date.startsWith(mon)))}</h1><p>vendido este mes<br><span class="dim num">Ventas ${money(sum(r => r.kind === 'sale'))} · Compras ${money(-sum(r => r.kind === 'buy'))} en total</span></p></div>${head}${budMovs()}
+    return sw + `<div class="sum"><h1 class="num">${money(sum(r => r.kind === 'sale' && r.date.startsWith(mon)))}</h1><p>vendido este mes<br><span class="dim num">Ventas ${money(sum(r => r.kind === 'sale'))} · Compras ${money(-sum(r => r.kind === 'buy'))} en total</span></p></div>${head}${secBar('movs')}${budMovs()}
     ${months(l)}<h2>Historial</h2>${l.slice(0, limit).map(r => {
       const d = (ls, s) => (ls || []).map(x => `${s}${x.q} ${nameOf(x.c)}`).join(', ');
       const pv = [...(r.kind === 'sale' ? r.out : r.in?.length ? r.in : r.out) || []].slice(0, 2);
@@ -730,7 +735,7 @@ const VIEWS = {
     const top = `<div class="seg subs two2">${[['mine', 'Mis mazos'], ['meta', 'Recomendados']].map(([k, t]) => `<button data-a="dsub" data-v="${k}" class="${dsub === k ? 'on' : ''}" aria-pressed="${dsub === k}">${t}</button>`).join('')}</div>`;
     if (dsub === 'meta') return top + metaHtml();
     const L = all('deck').sort((a, b) => a.name.localeCompare(b.name)), hit = dq.trim() ? new Set(deckHits(dq).map(d => d.id)) : null, l = hit ? L.filter(d => hit.has(d.id)) : L, more = hit ? [...hit].filter(id => metaBy(id)).length : 0;
-    return top + `<div class="tools"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button>${L.length > 1 ? '<button data-a="jun">Armar varios a la vez</button>' : ''}${L.length ? '<button data-a="rot">Rotación</button>' : ''}</div>${L.length ? deckBox() : ''}${hit && !l.length ? '<p class="dim">Ninguno de tus mazos coincide.</p>' : L.length ? `<div class="decks">${l.map(d => {
+    return top + `<div class="tools"><button class="pri" data-a="deck" data-id="">Nuevo mazo</button></div>${L.length ? secBar('decks') + deckBox() : ''}${hit && !l.length ? '<p class="dim">Ninguno de tus mazos coincide.</p>' : L.length ? `<div class="decks">${l.map(d => {
       const s = deckStat(d), r = tally(all('game').filter(x => x.deck === d.id));
       return `<button class="deck dk" data-a="deck" data-id="${esc(d.id)}">${banner(artDeck(d))}<strong>${esc(d.name)}</strong><span>${s.n} cartas · ${money(s.val)}</span><span>${s.miss ? `Te faltan ${s.miss} · ${money(s.cost)}` : s.n ? 'Lo tienes completo' : 'Sin cartas todavía'}</span>${r.n ? `<span>${r.w}G ${r.l}P ${r.t}E · ${r.pct}% ganadas</span>${meter(r)}` : '<span class="dim">Sin partidas</span>'}</button>`;
     }).join('')}</div>` : empty('Crea un mazo pegando la lista de Pokémon TCG Live, o carta por carta. Verás qué te falta y cuánto cuesta.', '<button data-a="dsub" data-v="meta">Ver mazos recomendados</button>')}` + (more ? `<div class="tools"><button data-a="dsub" data-v="meta">Ver ${more} ${more === 1 ? 'recomendado' : 'recomendados'} que ${more === 1 ? 'coincide' : 'coinciden'}</button></div>` : '');
@@ -745,7 +750,7 @@ const VIEWS = {
     const one = oneName(); for (const x of mine) { const k = one(x) || 'Sin anotar'; if (!vs.has(k)) vs.set(k, []); vs.get(k).push(x); }
     const turn = f => { const r = tally(mine.filter(x => x.first === f)); return r.n ? `${r.pct}% (${r.n})` : '—'; };
     return top + soon() + `<div class="log lgp"><p class="lb">Jugué con</p><div class="chips strip" aria-label="Mi mazo">${decks.map(d => `<button data-a="gdeck" data-id="${esc(d.id)}" class="wa ${d.id === g.deck ? 'on' : ''}">${dart(artDeck(d).slice(0, 1))}${esc(d.name)}</button>`).join('')}</div>
-    ${logPanel(games)}<button class="dlk" data-a="voz">${ic('mic')}Hablar</button><button class="dlk" data-a="live">${ic('live')}TCG Live</button><button class="dlk" data-a="vslist">${ic('star')}Mis planes</button><button class="dlk" data-a="hoy">${ic('cup')}¿Qué mazo llevo?</button><button class="dlk" data-a="abs">${ic('deck')}Comparar mazos</button></div>
+    ${logPanel(games)}<button class="dlk" data-a="voz">${ic('mic')}Hablar</button><button class="dlk" data-a="live">${ic('live')}TCG Live</button></div>${secBar('games')}
     ${questHome()}
     <div class="cols"><section><h2>${esc(recs.get(g.deck).name)}</h2>${t.n ? `<div class="sum"><h1 class="num">${t.pct}%</h1><p>${t.w} ganadas, ${t.l} perdidas, ${t.t} empates<br><span class="dim">Partiendo primero ${turn(true)} · segundo ${turn(false)}${streak(mine)}</span></p></div>${[...vs].sort((a, b) => b[1].length - a[1].length).map(([k, x]) => { const r = tally(x); return `<div class="row">${dart(artText(k).slice(0, 1))}<button class="t" data-a="vs" data-v="${esc(k)}" data-id="${esc(g.deck)}"${k === 'Sin anotar' || k === 'Bye' ? ' disabled' : ''}>${esc(k)}${meter(r)}</button><span class="num">${r.w}-${r.l}-${r.t}</span><b class="num">${r.pct}%</b></div>`; }).join('')}` : '<p class="dim">Todavía no hay partidas con este mazo.</p>'}</section>
     <section><h2>Últimas partidas</h2>${games.slice(0, 30).map(x => gameRow(x, [deckOf(x), recs.get(x.tour)?.name, x.net && 'TCG Live', fecha(x.date), x.note])).join('') || '<p class="dim">Nada por ahora.</p>'}</section></div>`;
@@ -962,7 +967,7 @@ const META = {
 
 /* ---------- hojas ---------- */
 let cur = null; // qué muestra la hoja: {k:'card'|'mov'|'deck'...}
-function sheet(html) { const d = $('#sheet'), y = d.scrollTop, was = d.open; keepIn($('#body'), html); cardExtra(); if (!was) d.showModal(); d.scrollTop = was ? y : 0; }
+function sheet(html) { const d = $('#sheet'), y = d.scrollTop, was = d.open; keepIn($('#body'), famIn(html)); cardExtra(); if (!was) d.showModal(); famSee(); d.scrollTop = was ? y : 0; }
 function close() { const f = backFly(); cur = null; $('#sheet').close(); f?.(); }
 const head = t => `<div class="head"><h1>${esc(t)}</h1>${ibtn('close', 'x', 'Cerrar')}</div>`;
 const stepper = (a, q, x = '') => `<div class="step"><button data-a="${a}" data-d="-1" ${x} aria-label="Quitar una">−</button><b class="num">${q}</b><button data-a="${a}" data-d="1" ${x} aria-label="Agregar una">+</button></div>`;
@@ -1145,7 +1150,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=51');
+    scan.w = new Worker('escaner.js?v=52');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1364,8 +1369,8 @@ const ACT = {
   go: e => { const [t, v] = e.v.split(':'); if (t === 'cards') { sub = v; bk.id = bk.box = ''; } else if (t === 'movs') msub = v || 'hist'; else if (t === 'decks') dsub = v; else if (t === 'games') { gv.sub = v; gv.id = ''; } if ($('#sheet').open) close(); if (tab === t) { limit = 120; render(); scrollTo(0, 0); } else ACT.tab({ v: t }); },
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
-    if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) document.startViewTransition(go); else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ROT, ...LLEVAR, ...JUNTOS, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+    if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) { const x = document.startViewTransition(go); x.ready.catch(() => {}); x.finished.catch(() => {}); } else go(); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1447,7 +1452,7 @@ const ACT = {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
   if (!e.target.closest('header')) hideSug();
-  if (b) { if (b.closest('#sug') && !/^(sug|tap)/.test(b.dataset.a)) { hideSug(); $('#q').value = ''; } return ACT[b.dataset.a]?.(b.dataset, b); }
+  if (b) { if (b.closest('#sug') && !/^(sug|tap)/.test(b.dataset.a)) { hideSug(); $('#q').value = ''; } useHit(b.dataset); return ACT[b.dataset.a]?.(b.dataset, b); }
   if (e.target.id === 'sheet') close();
 });
 /* gráfico con el dedo o el mouse */
@@ -1541,7 +1546,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'rot', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
   Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig; rot = K.rot || rot;
   const c = K.catalog; if (c) useCatalog(c);
-  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2(); if (urlKey && iosWeb()) installSheet();
+  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);
