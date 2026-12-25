@@ -514,3 +514,22 @@ button.vtc.em{border:2px dashed color-mix(in srgb,var(--vi) 55%,#0000);font-size
 /* favorito */
 .fvb{border-radius:20px;overflow:hidden;margin:10px 0}.fvb .da{height:170px}.fvb .dai{width:max(118%,350px)}.fvs .fon{box-shadow:inset 0 0 0 3px var(--win)}.shelf small{font-size:13px;color:var(--dim);font-weight:500}
 @media(prefers-reduced-motion:no-preference){.vtc.ovr{transition:transform .15s;transform:scale(.95)}header,.hero{transition:background-color .4s}}
+/* motivos de derrota y prueba entre mazos */
+.wyb+.hb button{background:var(--bg)}.wya{background:var(--bg);border-radius:16px;padding:12px 14px;margin:10px 0}.wya p{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px}.chips.why{margin:0}.wya .chips button{background:var(--soft)}
+.wyl{padding:12px 0;border-bottom:1px solid var(--line)}.wyl p{margin:0 0 8px}.wyl small{display:block;color:var(--dim)}
+.wyb{display:grid;gap:8px;margin-bottom:12px}.wyb div{display:grid;grid-template-columns:104px 1fr 28px;gap:10px;align-items:center}.wyb i{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.wyb b{display:block;height:100%;border-radius:7px;background:var(--blue)}.wyb .num{text-align:end}
+.seg button small{display:block;font-weight:500;font-size:13px;opacity:.85}
+.abr{display:grid;gap:4px;width:100%;text-align:start;padding:14px;border-radius:18px;margin-bottom:10px}.abr small{color:var(--dim);font-weight:500}
+.ab2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.ab2>div{background:var(--soft);border-radius:18px;padding:12px;min-width:0}.absd{display:grid;gap:4px;justify-items:center;text-align:center}.absd b{font-size:34px;line-height:1.1}.absd small{color:var(--dim)}.absd strong{overflow-wrap:anywhere}.absd.up{outline:3px solid var(--win);outline-offset:-3px}
+.abn{border:2px solid var(--line);border-radius:18px;padding:14px;margin:12px 0}.abn p{margin:0 0 8px;font-size:18px}.abn p.dim{font-size:15px}
+.abt{width:100%;table-layout:fixed}.abt th{overflow-wrap:anywhere;text-align:start}.abt td,.abt tr:first-child th+th{text-align:center}
+/* temas */
+.tha{display:block;width:100%;height:100%}.tha .da{display:block;width:100%;height:100%;border-radius:12px;overflow:hidden}.exl .tha .dai{width:118%;max-width:none;max-height:none;filter:none}.thg{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.thg .card{padding:6px;gap:4px}.thg small{font-size:12px;color:var(--dim);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* graduadas */
+.slg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px}.slg>div{display:grid;gap:4px;justify-items:center}.slw{display:grid;justify-items:center;margin:10px 0 16px}.slw .slb{width:min(62vw,230px)}
+.slb{--lc:#c8102e;display:block;width:100%;padding:7px;border-radius:14px;border:1px solid #aebbd0;background:linear-gradient(135deg,#f6f9fd,#dbe4f0 45%,#f2f6fb 60%,#cfdaea);box-shadow:inset 0 0 0 2px #fff,0 6px 16px #0b143030;color:#141b33;text-align:start}
+.co-bgs{--lc:#9a7b1c}.co-cgc{--lc:#14509e}.co-otra{--lc:#4c5678}
+.sll{display:flex;justify-content:space-between;gap:6px;background:#fff;border:2px solid var(--lc);border-radius:6px;padding:5px 7px;min-height:62px}.sll>span{flex:1 1 0;min-width:0;overflow:hidden}.sll strong,.sll span small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sll strong{font-size:13px}.sll small{font-size:11px;font-weight:500;color:#3c4664}.sll b{flex:none;font-size:22px;line-height:1;text-align:center;color:var(--lc)}.sll b small{display:block;margin-top:3px;color:inherit;font-weight:700}
+.slp{display:block;margin-top:7px;padding:5px;border-radius:8px;background:#c3cede80;box-shadow:inset 0 1px 4px #0b143040}.slp .pic{width:100%;border-radius:5%/3.6%}
+/* cambios con un amigo */
+.pale{border:2px solid var(--win);border-radius:20px;padding:4px 14px 14px;margin:14px 0}.pmi{display:flex;flex-wrap:wrap;gap:6px}.pmi .pic{width:52px}.guest [data-a=gcross]{margin:0 0 12px}

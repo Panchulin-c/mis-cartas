@@ -5,7 +5,7 @@ const verKey = l => { const m = new Map(); for (const x of l || []) { const k = 
 const verGames = (id, v) => all('game').filter(x => x.deck === id && dvOf(x) === v && !isBye(x));
 function verPrep(r) { // pasa por aquí todo lo que se guarda
   if (r.del) return r; const old = recs.get(r.id);
-  if (r.type === 'game') { const d = recs.get(r.deck); return d && (!old || old.del && r.dv == null || old.deck !== r.deck) && (d.v || r.dv != null) ? { ...r, dv: d.v || 0 } : r; }
+  if (r.type === 'game') { const d = recs.get(r.deck); return d && (!old || old.del && r.dv == null || old.deck !== r.deck) && (d.v || r.dv != null || r.abv != null) ? { ...r, dv: r.abv ?? d.v ?? 0 } : r; }
   if (r.type !== 'deck' || !old || old.del) return r; const V = { v: old.v || 0, vat: old.vat || '', hist: old.hist || [] }, k = verKey(r.lines), put1 = x => { const y = { ...r, ...x }; if (!y.v && !y.hist.length) { delete y.v; delete y.vat; delete y.hist; } return y; };
   if (k === verKey(old.lines)) return put1(V); const G = verGames(old.id, V.v).length, now = { v: V.v, at: V.vat, to: today(), lines: old.lines }, back = V.hist.find(h => verKey(h.lines) === k);
   if (back) return put1({ v: back.v, vat: back.at, hist: [...G ? [now] : [], ...V.hist.filter(h => h !== back)] }); if (!G) return put1(V);

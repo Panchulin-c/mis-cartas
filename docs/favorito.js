@@ -14,9 +14,9 @@ function paint() { // pinta la app; antes.js lo repite al abrir para que no parp
 }
 const favHero = l => { const f = favCard(); return f ? [f, ...l.filter(x => x.c !== f.c)].slice(0, 5) : l; };
 let fvq = '';
-function favGrid() {
-  dexIndex(); const M = dexMine(), q = norm(fvq.trim()), top = [...M].sort((a, b) => units(b[1]) - units(a[1])).map(x => x[0]), pop = [25, 6, 150, 94, 197, 448, 384, 1, 7, 133, 143, 658], all_ = q ? DEXN.map((n, i) => [norm(n), i + 1]).filter(x => x[0].includes(q)).sort((a, b) => b[0].startsWith(q) - a[0].startsWith(q)).map(x => x[1]) : [...new Set([...top.slice(0, 9), ...pop])];
-  return all_.length ? `${q ? '' : `<p class="dim">${top.length ? 'Los que más tienes y algunos clásicos.' : 'Algunos clásicos.'} Busca para ver cualquiera.</p>`}<div class="dxg">${all_.slice(0, 24).map(d => { const c = M.get(d)?.[0].c || dexFace(d)?.id; return `<button data-a="favp" data-v="${d}"${c ? tint(c) : ''}><span class="da">${c ? artImg(c) : ''}</span><strong>${esc(DEXN[d - 1])}</strong></button>`; }).join('')}</div>` : '<p class="dim">No encontré ese Pokémon.</p>';
+function favGrid(s = fvq, act = 'favp') {
+  dexIndex(); const M = dexMine(), q = norm(s.trim()), top = [...M].sort((a, b) => units(b[1]) - units(a[1])).map(x => x[0]), pop = [25, 6, 150, 94, 197, 448, 384, 1, 7, 133, 143, 658], all_ = q ? DEXN.map((n, i) => [norm(n), i + 1]).filter(x => x[0].includes(q)).sort((a, b) => b[0].startsWith(q) - a[0].startsWith(q)).map(x => x[1]) : [...new Set([...top.slice(0, 9), ...pop])];
+  return all_.length ? `${q ? '' : `<p class="dim">${top.length ? 'Los que más tienes y algunos clásicos.' : 'Algunos clásicos.'} Busca para ver cualquiera.</p>`}<div class="dxg">${all_.slice(0, 24).map(d => { const c = M.get(d)?.[0].c || dexFace(d)?.id; return `<button data-a="${act}" data-v="${d}"${c ? tint(c) : ''}><span class="da">${c ? artImg(c) : ''}</span><strong>${esc(DEXN[d - 1])}</strong></button>`; }).join('')}</div>` : '<p class="dim">No encontré ese Pokémon.</p>';
 }
 function favArt(d) { // cartas para la portada: primero las mías
   dexIndex(); const had = new Set(), L = []; for (const h of dexMine().get(d) || []) if (!had.has(h.c) && had.add(h.c)) L.push({ c: h.c, st: h.s, own: 1 }); for (const c of (dxAll.get(d) || []).filter(c => !had.has(c.id) && !c.set.ja && c.f && c.set.p && !c.lb).sort((a, b) => rk(b) - rk(a) || b.s - a.s).slice(0, 24)) L.push({ c: c.id, st: '|es|' }); return L.slice(0, 40);

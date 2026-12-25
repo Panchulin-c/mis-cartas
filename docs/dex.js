@@ -19,7 +19,7 @@ function dexHtml() {
 }
 function dexSheet(d) {
   const M = dexMine().get(d) || [], had = new Set(M.map(x => x.c)), P = (dxAll.get(d) || []).filter(c => !had.has(c.id) && !c.set.ja && (c.f || extra[c.id])).map(c => ({ c: c.id, p: price(c.id, vOpts(c)[''] ? '' : Object.keys(vOpts(c))[0] || '', 'es') })).sort((a, b) => (a.p ?? 1e12) - (b.p ?? 1e12)), n = DEXN[d - 1]; cur = { k: 'dex', d };
-  sheet(`${head(esc(n))}<p class="dim num">Número ${d} · ${M.length ? `tienes ${units(M)} ${units(M) === 1 ? 'carta' : 'cartas'}` : 'te falta'}</p>${M.length ? `<h2>Tus cartas</h2>${shelf(M.slice(0, 30).map(x => ({ c: x.c, g: x.g, v: x.s.split('|')[0], s: x.s, p: x.p, q: x.q })), x => `<b class="num">${x.q > 1 ? x.q + ' × ' : ''}${money(x.p)}</b>`)}` : ''}
+  sheet(`${head(esc(n))}<p class="dim num">Número ${d} · ${M.length ? `tienes ${units(M)} ${units(M) === 1 ? 'carta' : 'cartas'}` : 'te falta'}</p><button class="big1" data-a="thgo" data-v="th:p${d}">Juntar todas sus cartas</button>${M.length ? `<h2>Tus cartas</h2>${shelf(M.slice(0, 30).map(x => ({ c: x.c, g: x.g, v: x.s.split('|')[0], s: x.s, p: x.p, q: x.q })), x => `<b class="num">${x.q > 1 ? x.q + ' × ' : ''}${money(x.p)}</b>`)}` : ''}
   ${P.length ? `<h2>${M.length ? 'Otras cartas que existen' : 'Cartas para conseguirlo'}</h2><p class="dim">Las más baratas primero. Toca una para agregarla o ponerla en Busco.</p>${shelf(P.slice(0, 24), x => `<small>${esc(byId.get(x.c).set.es)}</small><b class="num">${money(x.p)}</b>`)}${P.length > 24 ? `<button data-a="dxall" data-v="${esc(n)}">Ver todas las cartas (${P.length + had.size})</button>` : ''}` : M.length ? '' : '<p>No encontré cartas de este Pokémon en el catálogo.</p>'}`);
 }
 /* carta del día: una de las mías, la misma todo el día y en todos mis equipos */

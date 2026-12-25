@@ -1,7 +1,7 @@
 'use strict';
 /* Secciones de Inicio a tu gusto. Se carga antes que app.js. Registro pref:home { l: [secciones en orden] } */
 const HSEC = { news: 'Novedades', vit: 'Mi vitrina', lig: 'Ligas cerca', road: 'Camino al Regional', day: 'Carta del día', bud: 'Presupuesto del mes', quest: 'Metas de juego', hot: 'Mazos del momento', value: 'Cómo va el valor', last: 'Últimas que agregaste', goals: 'Colección más avanzada', movers: 'Lo que más se movió' }, HBASE = ['news', 'vit', 'road', 'lig', 'day', 'bud', 'quest', 'hot', 'value'];
-const homeList = () => { const r = recs.get('pref:home'); return r && !r.del ? r.l.filter(k => HSEC[k]) : HBASE; };
+const homeList = () => { const r = recs.get('pref:home'); return r && !r.del ? r.l.filter(k => HSEC[k]) : all('goal').length ? HBASE.flatMap(k => k === 'vit' ? [k, 'goals'] : k) : HBASE; };
 const homeSecs = X => homeList().map(k => X[k]?.() || '').join('\n') + '<div class="two hbt"><button data-a="hmap">Todo lo que puedes hacer</button><button data-a="hset">Ordenar Inicio</button></div>';
 function drawHome() {
   const L = homeList(), off = Object.keys(HSEC).filter(k => !L.includes(k)), own = recs.get('pref:home'), mv = (i, d, k, t) => `<button class="ib" data-a="hmv" data-i="${i}" data-d="${d}" aria-label="${t} ${HSEC[L[i]]}"${L[i + d] ? '' : ' disabled'}>${ico(k)}</button>`;
