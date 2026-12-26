@@ -527,13 +527,14 @@ let lastH = '';
 function render(soft) { // soft: llegó algo de fuera; si no cambia nada en pantalla, no se toca
   if (guest) return guestRender();
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.v === tab);
-  const h = (!key ? '<div class="note"><span>' + (NUBE ? nbNote() : 'Por ahora se guarda solo en este equipo.') + '</span><button class="pri" data-a="connect">' + (NUBE ? 'Entrar' : 'Conectar') + '</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
+  const land = landOn(); document.body.classList.toggle('land', land); drawMe();
+  const h = land ? landHtml() : (!key ? '<div class="note"><span>' + (NUBE ? nbNote() : 'Por ahora se guarda solo en este equipo.') + '</span><button class="pri" data-a="connect">' + (NUBE ? 'Entrar' : 'Conectar') + '</button></div>' : problem ? `<div class="note"><span>${esc(problem)}</span><button data-a="connect">Revisar</button></div>` : online === false ? '<p class="dim">Sin conexión. Lo que marques se guarda aquí y se envía al volver.</p>' : '') + VIEWS[tab]();
   if (soft === true && h === lastH && !$('#main').inert && !$('#main .er')) return drawFresh();
   swapMain(h, soft === true); lastH = h; afterMain();
   if (tab === 'find') lazyPrices();
   const m = $('#main'); if (m.inert) { m.inert = false; m.classList.remove('snap'); } if (tab === 'home') { clearTimeout(snapT); snapT = setTimeout(saveSnap, 2500); }
 }
-let snapT = 0; function saveSnap() { if (guest || tab !== 'home') return; const h = $('#main').innerHTML.replaceAll(' class="ld"', ''); if (cards.length) ls.set('snap', h.length < 4e5 ? h : ''); } // ver antes.js
+let snapT = 0; function saveSnap() { if (guest || landOn() || tab !== 'home') return; const h = $('#main').innerHTML.replaceAll(' class="ld"', ''); if (cards.length) ls.set('snap', h.length < 4e5 ? h : ''); } // ver antes.js
 const empty = (t, btn) => `<div class="empty"><p>${t}</p>${btn || ''}</div>`;
 const shown = items => { // las cartas que se ven según los filtros de la pestaña
   const by = { value: (a, b) => (b.p || 0) - (a.p || 0), name: (a, b) => nameOf(a.c).localeCompare(nameOf(b.c)), set: (a, b) => (byId.get(b.c)?.s - byId.get(a.c)?.s) || (parseInt(byId.get(a.c)?.num) - parseInt(byId.get(b.c)?.num)), qty: (a, b) => b.q - a.q };
@@ -971,7 +972,8 @@ const META = {
 
 /* ---------- hojas ---------- */
 let cur = null; // qué muestra la hoja: {k:'card'|'mov'|'deck'...}
-function sheet(html) { const d = $('#sheet'), y = d.scrollTop, was = d.open; keepIn($('#body'), famIn(html)); cardExtra(); if (!was) d.showModal(); famSee(); d.scrollTop = was ? y : 0; }
+let seen = null; // lo que muestra la hoja abierta
+function sheet(html) { seen = cur; const d = $('#sheet'), y = d.scrollTop, was = d.open; keepIn($('#body'), famIn(html)); cardExtra(); if (!was) d.showModal(); famSee(); d.scrollTop = was ? y : 0; }
 function close() { const f = backFly(); cur = null; $('#sheet').close(); f?.(); }
 const head = t => `<div class="head"><h1>${esc(t)}</h1>${ibtn('close', 'x', 'Cerrar')}</div>`;
 const stepper = (a, q, x = '') => `<div class="step"><button data-a="${a}" data-d="-1" ${x} aria-label="Quitar una">−</button><b class="num">${q}</b><button data-a="${a}" data-d="1" ${x} aria-label="Agregar una">+</button></div>`;
@@ -1009,17 +1011,17 @@ function drawCard() {
   const id = cur.c, c = byId.get(id), p = prices.cards[id], o = stock().get(id)?.st || {}; if (!c) return sheet(head(id) + '<p>Esta carta ya no está en el catálogo.</p>');
   const vs = vOpts(c); if (!(cur.v in vs)) cur.v = '';
   const g = isJa(id) ? 'ja' : cur.g, s = sk({ c: id, v: cur.v, g, k: cur.kd }), ch = !isLiga(cur.v) && p?.tr && p?.a30 ? Math.round((p.tr / p.a30 - 1) * 100) : null, T = isOwn(id) || isLiga(cur.v) ? { mkt: ligaUsd(id, cur.v) } : p?.T?.[cur.v || (p.T.n ? 'n' : p.T.h ? 'h' : 'r')], main = !cur.v, tq = tmOf(id, g, cur.v);
-  const fact = (k, x) => x ? `<dt>${k}</dt><dd>${esc(x)}</dd>` : '', langs = Object.keys(LANG).filter(k => k === 'ja' ? isJa(id) || jaOf.has(id) : !isJa(id) || c.tw);
+  const fact = (k, x) => x ? `<div><dt>${k}</dt><dd>${esc(x)}</dd></div>` : '', langs = Object.keys(LANG).filter(k => k === 'ja' ? isJa(id) || jaOf.has(id) : !isJa(id) || c.tw);
   sheet(`${head(c.es)}
   <div class="seg">${langs.map(k => `<button data-a="clang" data-v="${k}" class="${k === g ? 'on' : ''}">${LANG[k]}</button>`).join('')}</div>
-  <div class="big"${tint(id)}><button class="zb" data-a="zoom" aria-label="Ver en 3D">${pic(id, 1, g, cur.v)}<span class="b3">Ver en 3D</span></button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : oddRec(id, cur.v, g)?.src ? `, en ${ODDN[oddRec(id, cur.v, g).src]}` : conf().src === 'auto' && (!cur.v || isLiga(cur.v)) && tq ? ', en TCGMatch' : ', precio internacional'}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p>
-  <dl>${fact('Número', code(c))}${fact('Expansión', c.set.es)}${fact('Código', setCode(c))}${fact('Rareza', rarOf(c))}${fact('Estándar', rotFact(id))}${fact('Tipo', TYPE[types[c.ty]])}${fact('Versiones', Object.values(vs).join(', '))}${fact('PS', p?.hp)}${fact('Ilustrador', p?.il)}${fact('Salida', c.set.d && fecha(c.set.d))}${fact('Inglés', c.en !== c.es && c.en)}${fact('Japonés', c.ja || (jaOf.has(id) && byId.get(jaOf.get(id)[0]).ja))}</dl></div></div>
+  <div class="big"${tint(id)}><button class="zb" data-a="zoom" aria-label="Ver en 3D">${pic(id, 1, g, cur.v)}<span class="b3">Ver en 3D</span></button><div><h1 class="num" style="font-size:34px;line-height:1.1">${money(price(id, cur.v, g))}</h1><p class="dim">${esc(vs[cur.v])} en ${LANG[g].toLowerCase()}${mine(id, cur.v, g) != null ? ', tu precio' : oddRec(id, cur.v, g)?.src ? `, en ${ODDN[oddRec(id, cur.v, g).src]}` : conf().src === 'auto' && (!cur.v || isLiga(cur.v)) && tq ? ', en TCGMatch' : ', precio internacional'}${ch !== null ? `<br>${ch > 0 ? 'Subió' : ch < 0 ? 'Bajó' : 'Igual,'} ${Math.abs(ch)}% frente a 30 días` : ''}</p></div></div>
   <div class="side"><h3><span>Mi colección</span><span class="num">${stock().get(id)?.total || 0}</span></h3>
   <div class="two"><label>Versión<select id="cv">${opts(vs, cur.v)}</select></label><label>Estado<select id="ck">${opts(COND, cur.kd)}</select></label></div>
   <div class="row"><div class="t">${esc(stName(id, s))}</div>${stepper('tap', o[s] || 0, `data-c="${esc(id)}" data-st="${esc(s)}"`)}</div>
   ${Object.entries(o).filter(([k]) => k !== s).map(([k, n]) => `<div class="row"><div class="t">${esc(stName(id, k))}</div>${stepper('tap', n, `data-c="${esc(id)}" data-st="${esc(k)}"`)}</div>`).join('')}</div>
   <div class="two"><button class="pri" data-a="mov" data-v="sale" data-c="${esc(id)}">Vender</button><button data-a="mov" data-v="trade" data-c="${esc(id)}">Cambiar</button><button data-a="mov" data-v="buy" data-c="${esc(id)}">Comprar</button></div>
   ${o[s] > 0 ? `<div class="two"><button data-a="offer" data-c="${esc(id)}" data-st="${esc(s)}">${offers().some(x => x.r.id === offId(id, s)) ? 'Quitar de mis ventas' : 'Poner en venta'}</button><button data-a="lend" data-c="${esc(id)}" data-st="${esc(s)}">Prestar</button><button data-a="ficha" data-c="${esc(id)}" data-st="${esc(s)}">Ficha para vender</button></div>` : ''}${lentBox(id, s)}
+  <div class="side"><h3><span>Datos de la carta</span></h3><dl class="fcts">${fact('Número', code(c))}${fact('Expansión', c.set.es)}${fact('Código', setCode(c))}${fact('Rareza', rarOf(c))}${fact('Estándar', rotFact(id))}${fact('Tipo', TYPE[types[c.ty]])}${fact('Versiones', Object.values(vs).join(', '))}${fact('PS', p?.hp)}${fact('Ilustrador', p?.il)}${fact('Salida', c.set.d && fecha(c.set.d))}${fact('Inglés', c.en !== c.es && c.en)}${fact('Japonés', c.ja || (jaOf.has(id) && byId.get(jaOf.get(id)[0]).ja))}</dl></div>
   ${oddBox(id, cur.v, g)}${histBox(id, cur.v, g)}${gainBox(id, cur.v, g)}${slabBox(id, s)}${whereBox(id, s)}${wishBox(id)}
   ${compare(id, cur.v)}
   <div class="side"><h3><span>Precios por tienda</span><span class="dim">${esc(vs[cur.v])}</span></h3><table><tr><th></th><th>Mínimo</th><th>Mercado</th><th>Promedio</th></tr>${tq ? `<tr><th>TCGMatch</th>${[tq.low, tq.mkt, tq.mid].map(x => `<td class="num">${money(convert(x || null, 'CLP'))}</td>`).join('')}</tr>` : ''}<tr><th>TCGplayer</th>${[T?.low, T?.mkt, T?.mid].map(x => `<td class="num">${money(convert(x, 'USD'))}</td>`).join('')}</tr><tr><th>Cardmarket</th>${(main ? [p?.low, p?.tr, p?.a30] : [null, p?.eur?.[cur.v], null]).map(x => `<td class="num">${money(convert(x, 'EUR'))}</td>`).join('')}</tr></table>${tq?.sn ? `<p class="dim" style="margin-bottom:10px">${+tq.sn} ${tq.sn === 1 ? 'venta' : 'ventas'} en TCGMatch en ${LANG[g].toLowerCase()}, precio típico <b class="num">${money(convert(tq.sm, 'CLP'))}</b></p>` : ''}
@@ -1128,13 +1130,7 @@ function parseList(txt) {
 function exact(n) { const k = norm(n).replace(/^basic /, ''); let r = null; for (const c of cards) { if (c.set.ja) continue; const a = norm(c.en).replace(/^basic /, ''); if ((a === k || norm(c.es) === k) && (!r || c.s >= r.s)) r = c; } return r; }
 
 async function openSettings() {
-  cur = { k: 'set' }; const c = conf(), pend = [...recs.values()].filter(r => r.dirty).length;
-  sheet(`${head('Ajustes')}<div id="pair"></div>
-  <div class="two"><label>Moneda<select id="cur">${['CLP', 'USD', 'EUR'].map(x => `<option${x === c.cur ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-  <label class="full">Precio de referencia<select id="src">${opts({ auto: 'TCGMatch (recomendado)', usd: 'TCGplayer (EE. UU.)', eur: 'Cardmarket (Europa)' }, c.src)}</select></label></div>
-  <p class="dim">TCGMatch son precios de Chile, por idioma, y se revisan una vez al día. Si no hay, se usa TCGplayer para inglés y Cardmarket para español, portugués y japonés, convertidos a tu moneda.</p>
-  <div class="two"><button data-a="paste">Pegar lista de cartas</button><button data-a="csv">Exportar a Excel (CSV)</button><button data-a="inv">Inventario en PDF</button><button data-a="json">Descargar respaldo</button></div><div class="two"><button data-a="hset">Ordenar Inicio</button>${NUBE && key ? '<button data-a="avisos">Avisos</button>' : ''}<button data-a="fav">Pokémon favorito</button><button data-a="bud">Presupuesto</button></div>
-  <p class="dim">${!key ? 'Este equipo no está conectado.' : problem ? esc(problem) : online === false ? 'Sin conexión.' : pend ? pend + ' cambios por enviar.' : 'Todo sincronizado.'}</p>${key && NUBE ? '<button data-a="nbpass">Cambiar contraseña</button><button class="loss" data-a="nbleave">Salir de mi cuenta</button><p class="dim">Al salir, tus cartas se quitan de este equipo y siguen en tu cuenta.</p>' : key ? '<button data-a="connect">Cambiar la clave</button><button class="loss" data-a="forget">Desconectar este equipo</button>' : ''}`);
+  cur = { k: 'set' }; sheet(setHtml()); if (key && NUBE) return;
   if (key) drawPair(); else $('#pair').innerHTML = '<button class="pri" style="width:100%" data-a="connect">' + (NUBE ? 'Entrar a mi cuenta' : 'Conectar tus equipos') + '</button>';
 }
 function drawPair() { // el QR lleva la clave en el #, que nunca se envía al servidor
@@ -1156,7 +1152,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=60');
+    scan.w = new Worker('escaner.js?v=61');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1376,7 +1372,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) { const x = document.startViewTransition(go); x.ready.catch(() => {}); x.finished.catch(() => {}); } else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, ...PARATI, ...NUBE_, ...CONEC, ...LAM, ...AVIS, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, ...PARATI, ...NUBE_, ...CONEC, ...LAM, ...AVIS, ...PRO, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1476,7 +1472,7 @@ addEventListener('online', () => { wait = 0; sync(); });
 $('#duel').addEventListener('close', () => { clearInterval(duT); duLock?.release?.().catch(() => {}); duLock = null; duPan = false; render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#duel').open) awake(); });
 $('#scan').addEventListener('close', () => { if (scan.on) closeScan(); });
-$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) { cur = null; hideKey(); } }); // el evento llega tarde: puede haber otra hoja ya abierta
+$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) { if (cur === seen) cur = null; hideKey(); } }); // el evento llega tarde: puede haber otra hoja ya abierta
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { limit = 120; qForce = ''; showSug(); clearTimeout(resT); if (tab === 'find') resT = setTimeout(showRes, 180); }
@@ -1552,7 +1548,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'rot', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
   Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig; rot = K.rot || rot;
   const c = K.catalog; if (c) useCatalog(c);
-  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet(); if (NUBE && !key && (nbInv || ls.get('amcod') || !recs.size)) nbSheet(!nbInv ? 'in' : nbKind === 'r' ? 're' : 'up');
+  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet(); if (NUBE && !key && (nbInv || ls.get('amcod') || !recs.size && (ls.get('nbmail') || nbGoIn))) nbSheet(!nbInv ? 'in' : nbKind === 'r' ? 're' : 'up');
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);

@@ -51,4 +51,4 @@ const vsTips = () => { const l = $('#vst').value.split('\n').map(x => x.trim());
 document.addEventListener('input', e => { if (e.target.id === 'vst') { vsTips(); clearTimeout(vsT); const { o, d } = cur, v = e.target; vsT = setTimeout(() => vsSave(o, d, v.value), 700); } if (e.target.id === 'opp') { g.opp = e.target.value; vsLive(); } });
 document.addEventListener('change', e => { const t = e.target; if (t.id === 'vst') vsFlush(); if (t.id === 'vsdk') { cur.d = t.value; drawVs(); } if (t.id === 'duvs' && du) { du.opp = t.value; saveDu(); drawDu(); } });
 const duVs = () => `<div class="dvs"><label>¿Contra qué mazo juegas?<select id="duvs"><option value="">Sin elegir</option>${[...new Set([du.opp, ...oppList(all('game')), ...metaAll().slice(0, 30).map(d => d.name)].filter(x => x && x !== 'Bye'))].map(o => `<option${o === du.opp ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>${vsCard(du.opp, du.deck)}</div>`;
-document.addEventListener('visibilitychange', () => { if (document.hidden) vsFlush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && document.querySelector('#vst')) vsFlush(); });

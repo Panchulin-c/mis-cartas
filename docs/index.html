@@ -5,7 +5,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://assets.tcgdex.net https://tcgplayer-cdn.tcgplayer.com; connect-src 'self' https://rwfadsqpunjphhieotdb.supabase.co https://api.github.com https://api.tcgdex.net https://open.er-api.com https://assets.tcgdex.net; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Mis cartas</title>
+<title>Mis cartas: tu colección Pokémon, en orden</title>
+<meta name="description" content="Escanea tus cartas Pokémon, mira cuánto valen y arma tu próximo mazo con lo que ya tienes.">
+<meta property="og:title" content="Mis cartas">
+<meta property="og:description" content="Escanea tus cartas Pokémon, mira cuánto valen y arma tu próximo mazo con lo que ya tienes.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CL">
+<meta property="og:image" content="https://mis-cartas-flax.vercel.app/portada.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,12 +21,14 @@
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://assets.tcgdex.net" crossorigin>
-<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="style.css?v=61">
+<link rel="stylesheet" href="pro.css?v=61">
 </head>
 <body>
 <header>
   <div class="bar">
-    <input id="q" type="search" placeholder="Cartas, mazos, acciones" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list" aria-label="Buscar cartas, mazos o acciones" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button class="mark" data-a="tab" data-v="home" aria-label="Ir a Inicio"><img src="icon.svg" alt=""></button>
+    <input id="q" type="search" placeholder="Busca lo que sea" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list" aria-label="Buscar cartas, mazos o acciones" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
     <button class="ico cam" data-a="scan" aria-label="Escanear carta"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1"/></svg></button>
     <button class="ico" data-a="settings" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
   </div>
@@ -28,12 +36,19 @@
 </header>
 <main id="main"></main>
 <nav id="nav" aria-label="Secciones">
+  <div class="brand"><img src="icon.svg" alt="">Mis cartas</div>
   <button data-a="tab" data-v="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg>Inicio</button>
   <button data-a="tab" data-v="cards"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="15" rx="2"/><path d="M18 7l2 .6-3 13L8 18.6"/></svg>Cartas</button>
   <button data-a="tab" data-v="find"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>Buscar</button>
   <button data-a="tab" data-v="movs"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Ventas</button>
   <button data-a="tab" data-v="decks"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Mazos</button>
   <button data-a="tab" data-v="games"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 14v4M8 21h8M9 18h6"/></svg>Partidas</button>
+  <div class="side2">
+    <button data-a="pals"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 010 6.5M18 14.5c2.2.8 3.5 2.7 3.5 5.5"/></svg>Amigos</button>
+    <button data-a="lam"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6.1L12 16.7l-5.3 3 1.1-6.1L3.4 9.4l6-.8z"/></svg>Liga de amigos</button>
+    <button data-a="hmap"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Todas las funciones</button>
+    <button class="me" id="me" data-a="connect"></button>
+  </div>
 </nav>
 <dialog id="sheet"><div id="body"></div></dialog>
 <dialog id="scan"><div class="view"><video id="cam" playsinline muted autoplay></video><canvas id="shot" hidden></canvas><div id="guide"></div><div id="sbar"></div></div>
@@ -41,60 +56,61 @@
 <dialog id="v3" aria-label="Cartas en 3D"></dialog>
 <dialog id="duel" aria-label="Modo partida"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="antes.js?v=60"></script>
-<script src="qrcode.js?v=60"></script>
-<script src="portada.js?v=60"></script>
-<script src="orden.js?v=60"></script>
-<script src="carpetas.js?v=60"></script>
-<script src="compartir.js?v=60"></script>
-<script src="cambio.js?v=60"></script>
-<script src="precios.js?v=60"></script>
-<script src="sobres.js?v=60"></script>
-<script src="tcglive.js?v=60"></script>
-<script src="analisis.js?v=60"></script>
-<script src="metas.js?v=60"></script>
-<script src="manos.js?v=60"></script>
-<script src="plan.js?v=60"></script>
-<script src="ficha.js?v=60"></script>
-<script src="mazoarte.js?v=60"></script>
-<script src="guardar.js?v=60"></script>
-<script src="mejorar.js?v=60"></script>
-<script src="entrenar.js?v=60"></script>
-<script src="logros.js?v=60"></script>
-<script src="botones.js?v=60"></script>
-<script src="leerqr.js?v=60"></script>
-<script src="etiquetas.js?v=60"></script>
-<script src="pdf.js?v=60"></script>
-<script src="versiones.js?v=60"></script>
-<script src="diatorneo.js?v=60"></script>
-<script src="voz.js?v=60"></script>
-<script src="dex.js?v=60"></script>
-<script src="inventario.js?v=60"></script>
-<script src="inicio.js?v=60"></script>
-<script src="raros.js?v=60"></script>
-<script src="presupuesto.js?v=60"></script>
-<script src="ligas.js?v=60"></script>
-<script src="competir.js?v=60"></script>
-<script src="reprecio.js?v=60"></script>
-<script src="vivo.js?v=60"></script>
-<script src="gestos.js?v=60"></script>
-<script src="vitrina.js?v=60"></script>
-<script src="favorito.js?v=60"></script>
-<script src="practica.js?v=60"></script>
-<script src="temas.js?v=60"></script>
-<script src="graduadas.js?v=60"></script>
-<script src="amigos.js?v=60"></script>
-<script src="rotacion.js?v=60"></script>
-<script src="llevar.js?v=60"></script>
-<script src="juntos.js?v=60"></script>
-<script src="parati.js?v=60"></script>
-<script src="anual.js?v=60"></script>
-<script src="nube.js?v=60"></script>
-<script src="conectados.js?v=60"></script>
-<script src="ligamigos.js?v=60"></script>
-<script src="avisos.js?v=60"></script>
-<script src="buscador.js?v=60"></script>
-<script src="tresd.js?v=60"></script>
-<script src="app.js?v=60"></script>
+<script src="antes.js?v=61"></script>
+<script src="qrcode.js?v=61"></script>
+<script src="portada.js?v=61"></script>
+<script src="orden.js?v=61"></script>
+<script src="carpetas.js?v=61"></script>
+<script src="compartir.js?v=61"></script>
+<script src="cambio.js?v=61"></script>
+<script src="precios.js?v=61"></script>
+<script src="sobres.js?v=61"></script>
+<script src="tcglive.js?v=61"></script>
+<script src="analisis.js?v=61"></script>
+<script src="metas.js?v=61"></script>
+<script src="manos.js?v=61"></script>
+<script src="plan.js?v=61"></script>
+<script src="ficha.js?v=61"></script>
+<script src="mazoarte.js?v=61"></script>
+<script src="guardar.js?v=61"></script>
+<script src="mejorar.js?v=61"></script>
+<script src="entrenar.js?v=61"></script>
+<script src="logros.js?v=61"></script>
+<script src="botones.js?v=61"></script>
+<script src="leerqr.js?v=61"></script>
+<script src="etiquetas.js?v=61"></script>
+<script src="pdf.js?v=61"></script>
+<script src="versiones.js?v=61"></script>
+<script src="diatorneo.js?v=61"></script>
+<script src="voz.js?v=61"></script>
+<script src="dex.js?v=61"></script>
+<script src="inventario.js?v=61"></script>
+<script src="inicio.js?v=61"></script>
+<script src="raros.js?v=61"></script>
+<script src="presupuesto.js?v=61"></script>
+<script src="ligas.js?v=61"></script>
+<script src="competir.js?v=61"></script>
+<script src="reprecio.js?v=61"></script>
+<script src="vivo.js?v=61"></script>
+<script src="gestos.js?v=61"></script>
+<script src="vitrina.js?v=61"></script>
+<script src="favorito.js?v=61"></script>
+<script src="practica.js?v=61"></script>
+<script src="temas.js?v=61"></script>
+<script src="graduadas.js?v=61"></script>
+<script src="amigos.js?v=61"></script>
+<script src="rotacion.js?v=61"></script>
+<script src="llevar.js?v=61"></script>
+<script src="juntos.js?v=61"></script>
+<script src="parati.js?v=61"></script>
+<script src="anual.js?v=61"></script>
+<script src="nube.js?v=61"></script>
+<script src="conectados.js?v=61"></script>
+<script src="ligamigos.js?v=61"></script>
+<script src="avisos.js?v=61"></script>
+<script src="pro.js?v=61"></script>
+<script src="buscador.js?v=61"></script>
+<script src="tresd.js?v=61"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

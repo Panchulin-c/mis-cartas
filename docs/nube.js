@@ -4,7 +4,7 @@
    La clave de abajo es pública por diseño: lo que protege los datos son los permisos por fila de la base. */
 const NUBE = !/(^|\.)github\.io$/.test(location.hostname), NB_LOCAL = location.hostname === 'localhost'; // en localhost habla con el servidor de prueba
 const NB_URL = NB_LOCAL ? location.origin + '/nb' : 'https://rwfadsqpunjphhieotdb.supabase.co', NB_KEY = 'sb_publishable_Cz2uuXnfr5x5qZEhebyEcg_NXixuxKW';
-let tmNone = false, nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ira])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname); if (nbKind === 'a') { try { localStorage.setItem('amcod', nbInv); } catch {} nbInv = ''; } // invitación de un amigo: se usa al entrar
+let tmNone = false, nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ira])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname); const nbGoIn = NUBE && location.hash === '#entrar'; if (nbGoIn) history.replaceState(null, '', location.pathname); if (nbKind === 'a') { try { localStorage.setItem('amcod', nbInv); } catch {} nbInv = ''; } // invitación de un amigo: se usa al entrar
 const nbRead = () => { try { const s = JSON.parse(ls.get('nube')); return s?.r && s.id ? s : null; } catch { return null; } };
 function nbStart() { nb = nbRead(); return nb ? 'nube' : ''; } // valor de key: conectado o no
 const nbSave = d => { nb = { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, id: d.user.id, mail: d.user.email }; ls.set('nube', JSON.stringify(nb)); };
