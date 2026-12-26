@@ -115,7 +115,7 @@ async function nbPass() {
 }
 async function nbLeave() {
   if ([...recs.values()].some(r => r.dirty)) { await sync(); if ([...recs.values()].some(r => r.dirty)) return toast('Hay cambios sin enviar. Conéctate a internet y vuelve a intentarlo.'); }
-  try { await nbApi('auth/v1/logout?scope=local', { method: 'POST' }); } catch {}
+  await avLeave().catch(() => {}); try { await nbApi('auth/v1/logout?scope=local', { method: 'POST' }); } catch {}
   nb = null; key = ''; ls.set('nube', ''); await nbWipe(); ls.set('nbown', ''); ls.set('snap', ''); ls.set('amh', ''); ls.set('amcod', ''); location.reload(); // en la cuenta queda todo; en este equipo, nada
 }
 const NUBE_ = { nbmode: e => nbSheet(e.v), nbpass: nbPassSheet, nbleave: nbLeave };

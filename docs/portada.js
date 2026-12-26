@@ -33,6 +33,7 @@ const typeDots = (a, on, only) => `<div class="tys" role="group" aria-label="Tip
 
 /* ---------- portada ---------- */
 const ICON = {
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4M12 3v2"/>',
   cart: '<path d="M3 4h2l2.4 11h10.4L20 7H6"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>',
   scan: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1"/>', find: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', sale: '<path d="M4 12l8-8h7v7l-8 8z"/><circle cx="15.5" cy="8.5" r="1.3"/>', trade: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>', duel: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>', game: '<path d="M4 12.5l5 5L20 6.5"/>', cards: '<rect x="4" y="3" width="11" height="15" rx="2"/><path d="M18 7l2 .6-3 13L8 18.6"/>', deck: '<path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>', cup: '<path d="M7 4h10v5a5 5 0 01-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 14v4M8 21h8M9 18h6"/>'
 };
