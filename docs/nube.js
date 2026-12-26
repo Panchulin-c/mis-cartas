@@ -4,7 +4,7 @@
    La clave de abajo es pública por diseño: lo que protege los datos son los permisos por fila de la base. */
 const NUBE = !/(^|\.)github\.io$/.test(location.hostname), NB_LOCAL = location.hostname === 'localhost'; // en localhost habla con el servidor de prueba
 const NB_URL = NB_LOCAL ? location.origin + '/nb' : 'https://rwfadsqpunjphhieotdb.supabase.co', NB_KEY = 'sb_publishable_Cz2uuXnfr5x5qZEhebyEcg_NXixuxKW';
-let nb = null, nbSeq = null, nbMode = 'in', nbInv = NUBE && (location.hash.match(/^#i=([\w-]{4,40})$/) || [])[1] || ''; if (nbInv) history.replaceState(null, '', location.pathname);
+let nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ir])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname);
 const nbRead = () => { try { const s = JSON.parse(ls.get('nube')); return s?.r && s.id ? s : null; } catch { return null; } };
 function nbStart() { nb = nbRead(); return nb ? 'nube' : ''; } // valor de key: conectado o no
 const nbSave = d => { nb = { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, id: d.user.id, mail: d.user.email }; ls.set('nube', JSON.stringify(nb)); };
@@ -61,14 +61,16 @@ async function nbTm() {
 
 /* ---------- entrar, crear cuenta y salir ---------- */
 const nbNote = () => ls.get('nbout') === '1' ? 'Tu sesión se cerró. Lo que marques se guarda en este equipo.' : 'Por ahora se guarda solo en este equipo.';
+const NB_T = { in: ['Entrar', 'Usa la misma cuenta en el computador y el celular para ver las mismas cartas.', 'Entrando…'], up: ['Crear cuenta', 'Necesitas un código de invitación. Los demás usuarios no ven tus cartas.', 'Creando…'], re: ['Recuperar contraseña', 'Pide un código a la persona que te invitó y elige una contraseña nueva. Tus cartas siguen en tu cuenta.', 'Cambiando…'] };
 function nbSheet(m) {
-  nbMode = m || nbMode; cur = { k: 'nube' }; const up = nbMode === 'up', mail = $('#nbm')?.value || ls.get('nbmail') || '';
-  sheet(`${head(up ? 'Crear cuenta' : 'Entrar')}<p>${up ? 'Necesitas un código de invitación. Tus cartas las ves solo tú.' : 'Usa la misma cuenta en el computador y el celular para ver las mismas cartas.'}</p>
+  nbMode = m || nbMode; cur = { k: 'nube' }; const up = nbMode === 'up', re = nbMode === 're', mail = $('#nbm')?.value || ls.get('nbmail') || '', [t, p] = NB_T[nbMode], code = nbInv && (nbKind === 'r') === re ? nbInv : '';
+  sheet(`${head(t)}<p>${p}</p>
   <form id="nbf" class="nbf" novalidate><label>Correo<input id="nbm" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(mail)}"></label>
-  <label>Contraseña<input id="nbp" type="password" name="password" autocomplete="${up ? 'new-password' : 'current-password'}">${up ? '<small class="dim">Mínimo 10 caracteres.</small>' : ''}</label>
-  ${up ? `<label>Código de invitación<input id="nbc" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(nbInv)}"></label>` : ''}
-  <p id="nbe" class="loss" role="alert" hidden></p><button class="pri big1" type="submit">${up ? 'Crear cuenta' : 'Entrar'}</button></form>
-  <button data-a="nbmode" data-v="${up ? 'in' : 'up'}">${up ? 'Ya tengo cuenta' : 'Tengo una invitación'}</button>`);
+  <label>Contraseña${re ? ' nueva' : ''}<input id="nbp" type="password" name="password" autocomplete="${up || re ? 'new-password' : 'current-password'}">${up || re ? '<small class="dim">Mínimo 10 caracteres.</small>' : ''}</label>
+  ${up || re ? `<label>Código ${re ? 'para recuperar' : 'de invitación'}<input id="nbc" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}"></label>` : ''}
+  <p id="nbe" class="loss" role="alert" hidden></p><button class="pri big1" type="submit">${re ? 'Cambiar y entrar' : t}</button></form>
+  ${up ? '<p class="dim">Quien administra la app guarda tu correo y tus datos en su base, hace copias de respaldo y técnicamente podría verlos. Tu contraseña no la ve nadie.</p>' : ''}
+  <button data-a="nbmode" data-v="${up || re ? 'in' : 'up'}">${up ? 'Ya tengo cuenta' : re ? 'Volver a entrar' : 'Tengo una invitación'}</button>${up || re ? '' : '<button data-a="nbmode" data-v="re">Olvidé mi contraseña</button>'}`);
 }
 const nbSay = t => { const e = $('#nbe'); if (e) { e.textContent = t; e.hidden = !t; } };
 const nbWhy = (s, d) => { const c = d?.error_code || '', m = String(d?.msg || d?.message || d?.error_description || ''); return c === 'invalid_credentials' ? 'El correo o la contraseña no coinciden.' : c === 'email_not_confirmed' ? 'Falta confirmar tu correo. Revisa el mensaje que te llegó.' : /user_already_exists|email_exists/.test(c) ? 'Ese correo ya tiene cuenta. Toca “Ya tengo cuenta”.' : c === 'weak_password' ? 'Esa contraseña es muy fácil. Usa una más larga.' : c === 'same_password' ? 'Es la misma contraseña de ahora.' : /email_address/.test(c) ? 'Revisa el correo: no parece válido.' : s === 429 || /rate_limit/.test(c) ? 'Demasiados intentos. Espera unos minutos.' : /invitacion|saving new user/i.test(m) ? 'El código de invitación no sirve o ya se usó.' : 'No se pudo. Intenta de nuevo en un momento.'; };
@@ -83,15 +85,20 @@ async function nbEnter(d) { // d: sesión nueva
 }
 let nbBusy = false;
 async function nbGo() {
-  if (nbBusy) return; const up = nbMode === 'up', email = $('#nbm').value.trim().toLowerCase(), password = $('#nbp').value, codigo = $('#nbc')?.value.trim().toUpperCase();
+  if (nbBusy) return; const up = nbMode === 'up', re = nbMode === 're', email = $('#nbm').value.trim().toLowerCase(), password = $('#nbp').value, codigo = $('#nbc')?.value.trim().toUpperCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) return nbSay('Escribe tu correo completo.'); if (!password) return nbSay('Escribe tu contraseña.');
-  if (up && password.length < 10) return nbSay('La contraseña necesita al menos 10 caracteres.'); if (up && !codigo) return nbSay('Escribe tu código de invitación.');
-  nbBusy = true; nbSay(''); const b = $('#nbf [type=submit]'), t = b.textContent; b.disabled = true; b.textContent = up ? 'Creando…' : 'Entrando…';
+  if ((up || re) && password.length < 10) return nbSay('La contraseña necesita al menos 10 caracteres.'); if ((up || re) && !codigo) return nbSay(re ? 'Escribe el código que te dieron.' : 'Escribe tu código de invitación.');
+  nbBusy = true; nbSay(''); const b = $('#nbf [type=submit]'), t = b.textContent; b.disabled = true; b.textContent = NB_T[nbMode][2];
   try {
+    if (re) {
+      const r = await nbFetch('rest/v1/rpc/recuperar', { method: 'POST', body: JSON.stringify({ correo: email, codigo, clave: password }) }), d = await r.json().catch(() => null);
+      if (!r.ok || d !== true) { nbSay(r.status === 400 ? 'Esa contraseña no sirve. Usa entre 10 y 70 caracteres.' : r.ok ? 'El código no sirve, ya se usó o no es de ese correo.' : 'No se pudo. Intenta de nuevo en un momento.'); nbBusy = false; b.disabled = false; b.textContent = t; return; }
+      ls.set('nbmail', email); nbInv = ''; nbMode = 'in'; // el código ya se gastó: si falla lo que sigue, basta con entrar
+    }
     const r = await nbFetch(up ? 'auth/v1/signup' : 'auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify(up ? { email, password, data: { codigo } } : { email, password }) }), d = await r.json().catch(() => null);
-    if (!r.ok) nbSay(nbWhy(r.status, d)); else if (d?.access_token) await nbEnter(d);
+    if (!r.ok) { if (re) nbSheet('in'); nbSay(re ? 'Contraseña cambiada. Entra con la nueva.' : nbWhy(r.status, d)); } else if (d?.access_token) await nbEnter(d);
     else { ls.set('nbmail', email); nbSheet('in'); nbSay('Cuenta creada. Confirma el correo que te llegó y después entra aquí.'); }
-  } catch { nbSay('Sin conexión. Revisa tu internet e intenta de nuevo.'); }
+  } catch { if (re && nbMode === 'in') nbSheet('in'); nbSay(re && nbMode === 'in' ? 'Contraseña cambiada. Entra con la nueva.' : 'Sin conexión. Revisa tu internet e intenta de nuevo.'); }
   nbBusy = false; if (b.isConnected) { b.disabled = false; b.textContent = t; }
 }
 document.addEventListener('submit', e => { if (e.target.id === 'nbf') { e.preventDefault(); nbGo(); } else if (e.target.id === 'nbw') { e.preventDefault(); nbPass(); } });

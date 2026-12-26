@@ -358,7 +358,7 @@ async function extras(top, hi) { // lo que se ve en una foto quieta: Staff, Prer
   }
   const [k, over] = sealed(seal(track.px, track.h, 'lg'), 'lg'); if (over >= 0) o.seal = k; return o;
 }
-importScripts('varias.js?v=54'); // varias cartas en una toma
+importScripts('varias.js?v=55'); // varias cartas en una toma
 onmessage = async e => {
   try {
     await (ready ||= load()); const d = e.data; if (!d) return postMessage({ ready: N });
