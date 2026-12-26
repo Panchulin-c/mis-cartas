@@ -113,7 +113,7 @@ async function sync() {
   if (!key) return;
   if (syncing) { again = true; return; }
   syncing = true; clearTimeout(syncT); again = false;
-  try { await pull0(); await push(); wait = 0; problem = ''; setOnline(true); loadTm(); }
+  try { await pull0(); await push(); wait = 0; problem = ''; setOnline(true); loadTm(); netTick(); }
   catch (e) { problem = e.known ? e.message : ''; wait = Math.min(60000, (wait || 1500) * 2); setOnline(false, true); syncT = setTimeout(sync, wait); }
   syncing = false;
   if (again) syncT = setTimeout(sync, 1000);
@@ -1156,7 +1156,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=57');
+    scan.w = new Worker('escaner.js?v=58');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1376,7 +1376,7 @@ const ACT = {
   tyf: e => { typeF = typeF === e.v ? '' : e.v; limit = 120; render(); }, ftyp: e => { F.type = F.type === e.v ? '' : e.v; limit = 120; render(); }, morec: () => { moreC = !moreC; render(); },
   tab: e => { const go = () => { msel = null; typeF = ''; if (tab === e.v && tab === 'games') { gv.id = ''; }
     if (tab === e.v && tab === 'cards') { sub = 'cards'; bk.id = bk.box = ''; } tab = e.v; ls.set('tab', tab); limit = 120; if (tab !== 'find') $('#q').value = ''; render(); scrollTo(0, 0); }; if (document.startViewTransition && !calm()) { const x = document.startViewTransition(go); x.ready.catch(() => {}); x.finished.catch(() => {}); } else go(); },
-  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, ...PARATI, ...NUBE_, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
+  sub: e => { msel = null; typeF = ''; sub = e.v; bk.id = bk.box = ''; limit = 120; render(); }, ...BIND, ...META, ...TOUR, ...DUEL, ...GAIN, ...OFFER, ...SEARCH, ...SHOW, ...DECKS, ...MANY, ...SELECT, ...SHARE, ...TRADE, ...INST, ...PACK, ...LIVE, ...YEAR, ...REV, ...GOAL, ...HAND, ...VSP, ...FICHA, ...ARTE, ...STORE, ...BETTER, ...TRAIN, ...QUEST, ...BOTON, ...TAGS, ...VERS, ...DIA, ...VOZ, ...DEX, ...INV, ...HOME, ...ODD, ...BUD, ...LIG, ...COMP, ...REP, ...VIVO, ...GEST, ...VIT, ...FAV, ...PRAC, ...THEME, ...SLAB, ...PAL_, ...ORDEN, ...ROT, ...LLEVAR, ...JUNTOS, ...PARATI, ...NUBE_, ...CONEC, album: e => { F.set = e.v; F.own = F.miss = false; F.type = F.rar = F.ver = ''; M.g = isJa(e.v) ? 'ja' : M.g === 'ja' ? 'es' : M.g; saveM(); ACT.tab({ v: 'find' }); },
   wish: e => { const id = 'wish:' + e.c, w = recs.get(id), on = w && !w.del; put(on ? { ...w, del: 1 } : { id, type: 'wish', c: e.c, max: w?.max || 0, cur: w?.cur || conf().cur }, on ? 'Quitada de Busco' : 'Anotada en Busco'); if (cur?.k === 'card') drawCard(); },
   copydeck: () => { pull(); shareText(cur.r.name || 'Mazo', cur.r.lines.map(l => { const c = byId.get(l.c); return c ? `${l.q} ${c.en} ${setCode(c)} ${c.l}` : `${l.q} ${l.n}`; }).join('\n')); },
   wishdeck: () => { pull(); const l = [...deckStat(cur.r).need].filter(([, q]) => q > 0).map(x => x[0]).filter(c => !(recs.has('wish:' + c) && !recs.get('wish:' + c).del)); for (const c of l) store({ id: 'wish:' + c, type: 'wish', c, max: 0, cur: conf().cur, t: Date.now(), dirty: 1 }); changed(); toast(l.length ? `${l.length} ${l.length === 1 ? 'carta anotada' : 'cartas anotadas'} en Busco` : 'Ya estaban anotadas en Busco'); },
@@ -1543,7 +1543,7 @@ function toast(msg, fn) {
 }
 
 /* ---------- arranque ---------- */
-async function boot2() { loadCatalog().then(crossWait); await sync(); openTag(true); loadPrices(); }
+async function boot2() { loadCatalog().then(crossWait).then(amWait); await sync(); openTag(true); loadPrices(); }
 addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.hash)) location.reload(); });
 (async () => {
   if (guest) return bootGuest();
@@ -1552,7 +1552,7 @@ addEventListener('hashchange', () => { if (!guest && /^#[vk]=/.test(location.has
   const K = Object.fromEntries(await Promise.all(['meta', 'rec30', 'evs', 'prices2', 'tm', 'extra', 'logos', 'bulk', 'etapas', 'liga', 'staffs', 'pre', 'ligas', 'rot', 'catalog'].map(async k => [k, await kvGet(k)]))); // todo a la vez
   Object.assign(meta, K.meta); rec30 = K.rec30 || rec30; evs = K.evs || evs; prices = K.prices2 || prices; prices.busy = false; tm = K.tm || tm; extra = K.extra || extra; logos = K.logos || logos; bulk = K.bulk || bulk; useEtapas(K.etapas); liga = K.liga || liga; staffs = K.staffs || staffs; pre = K.pre || pre; lig = K.ligas || lig; rot = K.rot || rot;
   const c = K.catalog; if (c) useCatalog(c);
-  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet(); if (NUBE && !key && (nbInv || !recs.size)) nbSheet(!nbInv ? 'in' : nbKind === 'r' ? 're' : 'up');
+  start3(); dragSheet(); const vv = window.visualViewport, fit = () => document.documentElement.style.setProperty('--vv', Math.min(vv.height, innerHeight - (vv.height < innerHeight - 120 ? 0 : 84)) + 'px'); if (vv) { vv.addEventListener('resize', fit); fit(); } $('#q').addEventListener('focus', () => showSug()); render(); openTag(); boot2().finally(() => setTimeout(() => (window.requestIdleCallback || setTimeout)(wordsIdle), 800)); if (urlKey && iosWeb()) installSheet(); if (NUBE && !key && (nbInv || ls.get('amcod') || !recs.size)) nbSheet(!nbInv ? 'in' : nbKind === 'r' ? 're' : 'up');
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   setInterval(() => { if (!document.hidden && !wait) sync(); }, 15000);

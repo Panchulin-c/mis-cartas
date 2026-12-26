@@ -4,7 +4,7 @@
    La clave de abajo es pública por diseño: lo que protege los datos son los permisos por fila de la base. */
 const NUBE = !/(^|\.)github\.io$/.test(location.hostname), NB_LOCAL = location.hostname === 'localhost'; // en localhost habla con el servidor de prueba
 const NB_URL = NB_LOCAL ? location.origin + '/nb' : 'https://rwfadsqpunjphhieotdb.supabase.co', NB_KEY = 'sb_publishable_Cz2uuXnfr5x5qZEhebyEcg_NXixuxKW';
-let tmNone = false, nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ir])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname);
+let tmNone = false, nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ira])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname); if (nbKind === 'a') { try { localStorage.setItem('amcod', nbInv); } catch {} nbInv = ''; } // invitación de un amigo: se usa al entrar
 const nbRead = () => { try { const s = JSON.parse(ls.get('nube')); return s?.r && s.id ? s : null; } catch { return null; } };
 function nbStart() { nb = nbRead(); return nb ? 'nube' : ''; } // valor de key: conectado o no
 const nbSave = d => { nb = { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, id: d.user.id, mail: d.user.email }; ls.set('nube', JSON.stringify(nb)); };
@@ -61,10 +61,10 @@ async function nbTm() {
 
 /* ---------- entrar, crear cuenta y salir ---------- */
 const nbNote = () => ls.get('nbout') === '1' ? 'Tu sesión se cerró. Lo que marques se guarda en este equipo.' : 'Por ahora se guarda solo en este equipo.';
-const NB_T = { in: ['Entrar', 'Usa la misma cuenta en el computador y el celular para ver las mismas cartas.', 'Entrando…'], up: ['Crear cuenta', 'Necesitas un código de invitación. Los demás usuarios no ven tus cartas.', 'Creando…'], re: ['Recuperar contraseña', 'Pide un código a la persona que te invitó y elige una contraseña nueva. Tus cartas siguen en tu cuenta.', 'Cambiando…'] };
+const NB_T = { in: ['Entrar', 'Usa la misma cuenta en el computador y el celular para ver las mismas cartas.', 'Entrando…'], up: ['Crear cuenta', 'Necesitas un código de invitación. Los demás no ven tus cartas, salvo los amigos con que tú te conectes.', 'Creando…'], re: ['Recuperar contraseña', 'Pide un código a la persona que te invitó y elige una contraseña nueva. Tus cartas siguen en tu cuenta.', 'Cambiando…'] };
 function nbSheet(m) {
   nbMode = m || nbMode; cur = { k: 'nube' }; const up = nbMode === 'up', re = nbMode === 're', mail = $('#nbm')?.value || ls.get('nbmail') || '', [t, p] = NB_T[nbMode], code = nbInv && (nbKind === 'r') === re ? nbInv : '';
-  sheet(`${head(t)}<p>${p}</p>
+  sheet(`${head(t)}<p>${p}</p>${ls.get('amcod') ? '<div class="note"><span>Un amigo te invitó a conectarse. Entra con tu cuenta y sigue desde ahí.</span></div>' : ''}
   <form id="nbf" class="nbf" novalidate><label>Correo<input id="nbm" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(mail)}"></label>
   <label>Contraseña${re ? ' nueva' : ''}<input id="nbp" type="password" name="password" autocomplete="${up || re ? 'new-password' : 'current-password'}">${up || re ? '<small class="dim">Mínimo 10 caracteres.</small>' : ''}</label>
   ${up || re ? `<label>Código ${re ? 'para recuperar' : 'de invitación'}<input id="nbc" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}"></label>` : ''}
@@ -74,14 +74,14 @@ function nbSheet(m) {
 }
 const nbSay = t => { const e = $('#nbe'); if (e) { e.textContent = t; e.hidden = !t; } };
 const nbWhy = (s, d) => { const c = d?.error_code || '', m = String(d?.msg || d?.message || d?.error_description || ''); return c === 'invalid_credentials' ? 'El correo o la contraseña no coinciden.' : c === 'email_not_confirmed' ? 'Falta confirmar tu correo. Revisa el mensaje que te llegó.' : /user_already_exists|email_exists/.test(c) ? 'Ese correo ya tiene cuenta. Toca “Ya tengo cuenta”.' : c === 'weak_password' ? 'Esa contraseña es muy fácil. Usa una más larga.' : c === 'same_password' ? 'Es la misma contraseña de ahora.' : /email_address/.test(c) ? 'Revisa el correo: no parece válido.' : s === 429 || /rate_limit/.test(c) ? 'Demasiados intentos. Espera unos minutos.' : /invitacion|saving new user/i.test(m) ? 'El código de invitación no sirve o ya se usó.' : 'No se pudo. Intenta de nuevo en un momento.'; };
-const nbWipe = () => new Promise(ok => { recs.clear(); if (!idb) return ok(); const t = idb.transaction(['recs', 'kv'], 'readwrite'); t.objectStore('recs').clear(); t.objectStore('kv').delete('nbseq'); t.objectStore('kv').delete('tm'); t.oncomplete = t.onerror = t.onabort = () => ok(); });
+const nbWipe = () => new Promise(ok => { recs.clear(); if (!idb) return ok(); const t = idb.transaction(['recs', 'kv'], 'readwrite'); t.objectStore('recs').clear(); t.objectStore('kv').delete('nbseq'); t.objectStore('kv').delete('tm'); t.objectStore('kv').delete('net'); t.oncomplete = t.onerror = t.onabort = () => ok(); });
 async function nbEnter(d) { // d: sesión nueva
   const own = ls.get('nbown'), id = d.user.id, other = own && own !== id;
   if (other && [...recs.values()].some(r => r.dirty)) { nbSay('Este equipo tiene cambios de otra cuenta sin enviar. Entra primero con esa cuenta.'); return; }
   if (other) { await nbWipe(); ls.set('snap', ''); } else if (!own) for (const r of [...recs.values()]) if (!r.dirty) store({ ...r, dirty: 1 }); // lo que ya había en el equipo pasa a la cuenta
   nbSave(d); ls.set('nbown', id); ls.set('nbmail', d.user.email); ls.set('nbout', ''); if (other) { location.reload(); return; }
   key = 'nube'; tmNone = false; nbSeq = null; tmTag = ''; tmAt = 0; wait = 0; problem = ''; nbInv = '';
-  close(); render(); toast('Entraste. Trayendo tus cartas'); await sync(); render(); if (online) toast('Todo sincronizado');
+  close(); render(); toast('Entraste. Trayendo tus cartas'); await sync(); render(); if (online) toast('Todo sincronizado'); amWait();
 }
 let nbBusy = false;
 async function nbGo() {
@@ -116,6 +116,6 @@ async function nbPass() {
 async function nbLeave() {
   if ([...recs.values()].some(r => r.dirty)) { await sync(); if ([...recs.values()].some(r => r.dirty)) return toast('Hay cambios sin enviar. Conéctate a internet y vuelve a intentarlo.'); }
   try { await nbApi('auth/v1/logout?scope=local', { method: 'POST' }); } catch {}
-  nb = null; key = ''; ls.set('nube', ''); await nbWipe(); ls.set('nbown', ''); ls.set('snap', ''); location.reload(); // en la cuenta queda todo; en este equipo, nada
+  nb = null; key = ''; ls.set('nube', ''); await nbWipe(); ls.set('nbown', ''); ls.set('snap', ''); ls.set('amh', ''); ls.set('amcod', ''); location.reload(); // en la cuenta queda todo; en este equipo, nada
 }
 const NUBE_ = { nbmode: e => nbSheet(e.v), nbpass: nbPassSheet, nbleave: nbLeave };
