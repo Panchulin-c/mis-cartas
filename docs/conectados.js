@@ -2,7 +2,7 @@
 /* Amigos conectados entre cuentas: ver sus cartas, pedir prestado y proponer cambios. Solo con cuenta (Vercel). Se carga antes que app.js.
    Cada uno publica una ficha { has: [[carta, estado, cantidad]], want: [cartas] }, sin precios ni nada más; la base solo se la entrega a sus amigos.
    Registro pref:amigos { n: mi nombre, m: 'all' | 'rep' | 'no', w: comparto lo que busco }. Lo que llega de otros no es de confianza: se revisa y se escapa. */
-let amNet = { am: [], ped: [] }, netF = new Map(), netAt = 0, netBusy = false, netId = '', netV = 0, netMemo = null;
+let amNet = { am: [], ped: [], lg: [] }, netF = new Map(), netAt = 0, netBusy = false, netId = '', netV = 0, netMemo = null;
 const amOn = () => NUBE && !guest && !!key && !!nb, amPref = () => goPref('amigos'), amBy = id => amNet.am.find(x => x.id === id), amName = id => amBy(id)?.n || 'Un amigo';
 const isSt = s => typeof s === 'string' && s.length <= 48 && /^[^<>"'&|]*\|[a-z]{0,2}\|[^<>"'&|]*$/.test(s), okLines = l => (Array.isArray(l) ? l : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && x[0].length < 60 && isSt(x[1]) && Number.isInteger(x[2]) && x[2] > 0 && x[2] < 1000);
 async function amRpc(f, b = {}) {
@@ -11,7 +11,7 @@ async function amRpc(f, b = {}) {
 }
 const amTry = async f => { try { return await f(); } catch (e) { toast(e.known ? e.message : 'Sin conexión. Intenta de nuevo.'); return undefined; } };
 async function netCache() { // lo último que se vio, para abrir sin internet
-  if (!nb || netId === nb.id) return; const id = nb.id, k = await kvGet('net'); if (nb?.id !== id || netId === id) return; netId = id; amNet = { am: [], ped: [] }; netF = new Map(); if (k?.id === id) { amNet = k.net; netF = new Map(k.f); } netV++;
+  if (!nb || netId === nb.id) return; const id = nb.id, k = await kvGet('net'); if (nb?.id !== id || netId === id) return; netId = id; amNet = { am: [], ped: [], lg: [] }; netF = new Map(); if (k?.id === id) { amNet = k.net; netF = new Map(k.f); } netV++;
 }
 function myFicha() {
   const p = amPref(), has = []; if (p.m !== 'no') for (const [c, o] of stock()) { let left = p.m === 'rep' ? o.total - 1 : o.total; for (const [s, n] of Object.entries(o.st).sort((a, b) => b[1] - a[1])) { const q = Math.min(left, n - lentQ(c, s)); if (q > 0) { has.push([c, s, q]); left -= q; } } }
@@ -29,13 +29,13 @@ async function amLoans() { // lo que acepté prestar queda anotado; cuando todo 
 async function netTick(force) {
   if (!amOn() || netBusy || !amPref() || !force && Date.now() - netAt < 30000) return; netBusy = true; netAt = Date.now(); const me = nb.id;
   try {
-    await netCache(); await amPublish(); const j = await amRpc('amigos_todo'); if (nb?.id !== me || !j) return;
-    const am = (j.am || []).map(x => ({ id: String(x.id), n: String(x.n).slice(0, 30), at: x.at })), old = new Map(amNet.ped.map(p => [p.id, p.e])), at0 = new Map(amNet.am.map(x => [x.id, x.at])), was = JSON.stringify(amNet);
+    await netCache(); await amPublish(); const j = await amRpc('amigos_todo'); if (nb?.id !== me || !j) return; const lg = laClean(await amRpc('ligas_todo')); if (nb?.id !== me) return;
+    const inv0 = new Set((amNet.lg || []).map(l => l.id)), am = (j.am || []).map(x => ({ id: String(x.id), n: String(x.n).slice(0, 30), at: x.at })), old = new Map(amNet.ped.map(p => [p.id, p.e])), at0 = new Map(amNet.am.map(x => [x.id, x.at])), was = JSON.stringify(amNet);
     for (const x of am) if (!netF.has(x.id) || at0.get(x.id) !== x.at) { const d = await amRpc('amigo_ficha', { quien: x.id }); if (nb?.id !== me) return; netF.set(x.id, { has: okLines(d?.has).slice(0, 40000), want: (Array.isArray(d?.want) ? d.want : []).filter(c => typeof c === 'string' && c.length < 60).slice(0, 20000) }); netV++; }
     for (const k of netF.keys()) if (!am.some(x => x.id === k)) { netF.delete(k); netV++; }
-    amNet = { am, ped: (j.ped || []).filter(p => p && /^[\w-]{36}$/.test(p.id)) }; await amLoans();
+    amNet = { am, ped: (j.ped || []).filter(p => p && /^[\w-]{36}$/.test(p.id)), lg }; laGames(); await amLoans();
     if (JSON.stringify(amNet) !== was) {
-      kvSet('net', { id: me, net: amNet, f: [...netF] }); softRender(); const n = amNet.ped.find(p => old.get(p.id) !== p.e && (p.para === me ? p.e === 'pendiente' : /^(aceptado|rechazado)$/.test(p.e))); if (n && !cur?.quiet) toast(pedTitle(n)); if (cur?.k === 'amis' && !$('#body').contains(document.activeElement?.closest?.('input,select'))) reDraw(drawAmis);
+      kvSet('net', { id: me, net: amNet, f: [...netF] }); softRender(); const n = amNet.ped.find(p => old.get(p.id) !== p.e && (p.para === me ? p.e === 'pendiente' : /^(aceptado|rechazado)$/.test(p.e))); const li = lg.find(l => !l.dentro && !inv0.has(l.id)); if (n) toast(pedTitle(n)); else if (li) toast(`${li.de || 'Un amigo'} te invita a su liga`); laLive(); if (cur?.k === 'amis' && !$('#body').contains(document.activeElement?.closest?.('input,select'))) reDraw(drawAmis);
     }
   } catch (e) { if (!e.known && force) throw e; } finally { netBusy = false; }
 }
@@ -55,19 +55,19 @@ function pedCard(p) {
   return `<div class="amp${inc ? ' new' : ''}"><h3>${esc(pedTitle(p))}</h3>${S.msg ? `<p>“${esc(S.msg)}”</p>` : ''}${t ? `<div class="ab2"><div><p>Recibes <b class="num">${money(pedVal(S.in))}</b></p>${pedPics(S.in)}</div><div><p>Entregas <b class="num">${money(pedVal(S.out))}</b></p>${pedPics(S.out)}</div></div>` : pedPics(S.me ? S.in : S.out)}${act}</div>`;
 }
 function netNews(row, ico0) {
-  if (!amOn()) return; for (const p of amNet.ped) { const S = pedSide(p); if (!S.me && p.e === 'pendiente') row('data-a="pals"', ico0('two'), esc(pedTitle(p)), 'Toca para responder'); else if (p.e === 'aceptado' && p.tipo === 'cambio' && !pedMov(p)) row('data-a="pals"', ico0('two'), esc(pedTitle(p)), 'Cuando lo hagan, anótalo aquí'); }
+  if (!amOn()) return; laNews(row, ico0); for (const p of amNet.ped) { const S = pedSide(p); if (!S.me && p.e === 'pendiente') row('data-a="pals"', ico0('two'), esc(pedTitle(p)), 'Toca para responder'); else if (p.e === 'aceptado' && p.tipo === 'cambio' && !pedMov(p)) row('data-a="pals"', ico0('two'), esc(pedTitle(p)), 'Cuando lo hagan, anótalo aquí'); }
 }
 
 /* ---------- mis amigos ---------- */
 const AM_M = { all: 'Todas mis cartas', rep: 'Solo mis repetidas', no: 'Ninguna carta' };
-const amForm = p => `<label>Tu nombre para tus amigos<input id="amn" maxlength="30" value="${esc(p?.n || '')}" placeholder="Ej.: Pancho" autocomplete="nickname"></label><label>Qué ven de tus cartas<select id="amm">${opts(AM_M, p?.m || 'all')}</select></label><label class="ck"><input id="amw" type="checkbox"${p && !p.w ? '' : ' checked'}> También lo que tengo en Busco</label><p class="dim">Ven qué cartas tienes y cuántas. No ven lo que pagaste, tus precios, tus ventas, tus mazos, tus partidas ni tu correo.</p><p id="ame" class="loss" role="alert"></p>`;
+const amForm = p => `<label>Tu nombre para tus amigos<input id="amn" maxlength="30" value="${esc(p?.n || '')}" placeholder="Ej.: Pancho" autocomplete="nickname"></label><label>Qué ven de tus cartas<select id="amm">${opts(AM_M, p?.m || 'all')}</select></label><label class="ck"><input id="amw" type="checkbox"${p && !p.w ? '' : ' checked'}> También lo que tengo en Busco</label><p class="dim">Ven qué cartas tienes y cuántas. No ven lo que pagaste, tus precios, tus ventas, tus mazos, tus partidas ni tu correo. En una liga solo se ven las partidas de esa liga.</p><p id="ame" class="loss" role="alert"></p>`;
 function amSaveForm() { const n = $('#amn').value.replace(/[<>]/g, '').trim(); if (!n) { $('#ame').textContent = 'Escribe tu nombre.'; $('#amn').focus(); return false; } setPref('amigos', { n, m: $('#amm').value, w: $('#amw').checked ? 1 : 0 }); return true; }
 function drawAmis() {
   const p = amPref(); if (!p) return sheet(`${head('Amigos')}<p>Conéctate con tus amigos para ver qué cartas tienen, pedirles prestado y proponer cambios.</p>${amForm()}<button class="pri big1" data-a="amstart">Empezar</button><button data-a="palsold">Usar un enlace de cartas</button>`);
   const mine = amNet.ped.filter(x => { const S = pedSide(x); return !S.me && x.e === 'pendiente' || x.e === 'aceptado' && x.tipo === 'cambio' && !pedMov(x); }), wait = amNet.ped.filter(x => pedSide(x).me && x.e === 'pendiente'), lent = amNet.ped.filter(x => x.tipo === 'prestamo' && x.e === 'aceptado'), rest = amNet.ped.filter(x => !mine.includes(x) && !wait.includes(x) && !lent.includes(x)).slice(0, 8);
   sheet(`${head('Amigos')}${mine.length ? `<h2>Te toca responder</h2>${mine.map(pedCard).join('')}` : ''}
   ${amNet.am.length ? `<h2>Mis amigos</h2>${amNet.am.map(a => { const f = netF.get(a.id) || { has: [], want: [] }, X = crossPal(f), n = X.get.length, m = X.free.length + X.last.length; return `<button class="abr" data-a="amopen" data-id="${esc(a.id)}"><strong>${esc(a.n)}</strong><small class="num">${!f.has.length && !f.want.length ? 'Todavía no agrega cartas' : [n && `tiene ${n} que te ${n === 1 ? 'sirve' : 'sirven'}`, m && `busca ${m} ${m === 1 ? 'tuya' : 'tuyas'}`].filter(Boolean).join(' · ') || `Tiene ${nCards(f.has.reduce((s, x) => s + x[2], 0))}`}</small></button>`; }).join('')}` : '<p>Todavía no tienes amigos conectados. Envía tu enlace a quien ya tenga cuenta en la app.</p>'}
-  <button class="${amNet.am.length ? '' : 'pri '}big1" data-a="aminv">Invitar a un amigo</button>
+  <button class="${amNet.am.length ? '' : 'pri '}big1" data-a="aminv">Invitar a un amigo</button>${amNet.am.length || laAll().length ? '<button class="big1" data-a="lam">Liga de amigos</button>' : ''}
   ${lent.length ? `<h2>Préstamos</h2>${lent.map(pedCard).join('')}` : ''}${wait.length ? `<h2>Esperando respuesta</h2>${wait.map(pedCard).join('')}` : ''}${rest.length ? `<details><summary>Lo último</summary>${rest.map(x => `<p>${esc(pedTitle(x))}<br><small class="dim">${esc(fecha(String(x.upd).slice(0, 10)))}</small></p>`).join('')}</details>` : ''}
   <details><summary>Tengo un código</summary><label>Código de tu amigo<input id="amc" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label><button data-a="amcode">Conectar</button></details>
   <details><summary>Mi nombre y lo que comparto</summary>${amForm(p)}<button class="pri" data-a="amsave">Guardar</button></details><button data-a="palsold">Usar un enlace de cartas</button>`);
