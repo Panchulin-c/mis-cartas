@@ -545,3 +545,4 @@ button.vtc.em{border:2px dashed color-mix(in srgb,var(--vi) 55%,#0000);font-size
 #fnt{margin-top:12px}.hmap .fnr{justify-content:flex-start;gap:12px;padding:10px 2px}.fnr svg{width:24px;height:24px;flex:none;color:light-dark(var(--blue),#aebfff)}.fnr span{flex:1;min-width:0;display:grid;gap:2px}.fnr small{font-weight:400;font-size:14px;color:var(--dim)}.hmap .fnr:first-of-type{border-top:0}
 
 .nbf{display:grid;gap:14px}.nbf label{display:grid;gap:6px}.nbf small{font-weight:400}.nbf .loss{margin:0}
+.ptc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 36px;align-items:start}.ptr .bar2{display:block;width:100%;margin-top:5px}.ptr small{white-space:normal}.ptb{max-width:560px}.ptb .bar2{background:var(--bg)}.ptc .chips+label{margin-top:12px}.ptc label+p{margin-top:14px}.ptc+.dim{margin-top:24px}
