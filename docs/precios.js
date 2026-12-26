@@ -1,7 +1,7 @@
 'use strict';
 /* Historial de precio por carta y novedades desde la última visita. Se carga antes que app.js. */
 const hkey = (c, v, g) => `${c}|${v || ''}|${g || ''}`;
-const ready = () => prices.fx && !prices.busy && cards.length && (!key || Object.keys(tm.cards).length); // con todos los precios a mano, para no confundir un cambio de fuente con uno de precio
+const ready = () => prices.fx && !prices.busy && cards.length && (!key || tmNone || Object.keys(tm.cards).length); // con todos los precios a mano, para no confundir un cambio de fuente con uno de precio
 const srcTag = (c, v, g) => conf().src === 'auto' && (!v || isLiga(v)) && tmOf(c, isJa(c) ? 'ja' : g, v) ? '~' : '', unTag = k => k.replace('~', ''), nat = k => k.endsWith('~') ? 'CLP' : 'USD'; // cada fuente lleva su propia historia y su moneda
 function pricesNow() { // precio de mercado de lo que tengo y lo que busco
   const m = new Map(), add = (c, v, g) => { const k = hkey(c, v, g); if (!byId.has(c) || mine(c, v, g) != null) return; const p = price(c, v, g); if (p > 0) m.set(k + srcTag(c, v, g), p); };

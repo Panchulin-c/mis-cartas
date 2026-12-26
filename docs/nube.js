@@ -4,7 +4,7 @@
    La clave de abajo es pública por diseño: lo que protege los datos son los permisos por fila de la base. */
 const NUBE = !/(^|\.)github\.io$/.test(location.hostname), NB_LOCAL = location.hostname === 'localhost'; // en localhost habla con el servidor de prueba
 const NB_URL = NB_LOCAL ? location.origin + '/nb' : 'https://rwfadsqpunjphhieotdb.supabase.co', NB_KEY = 'sb_publishable_Cz2uuXnfr5x5qZEhebyEcg_NXixuxKW';
-let nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ir])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname);
+let tmNone = false, nb = null, nbSeq = null, nbMode = 'in', [, nbKind, nbInv] = NUBE && location.hash.match(/^#([ir])=([\w-]{4,40})$/) || ['', '', '']; if (nbInv) history.replaceState(null, '', location.pathname);
 const nbRead = () => { try { const s = JSON.parse(ls.get('nube')); return s?.r && s.id ? s : null; } catch { return null; } };
 function nbStart() { nb = nbRead(); return nb ? 'nube' : ''; } // valor de key: conectado o no
 const nbSave = d => { nb = { a: d.access_token, r: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, id: d.user.id, mail: d.user.email }; ls.set('nube', JSON.stringify(nb)); };
@@ -54,7 +54,7 @@ async function nbPush() {
 async function nbTm() {
   if (!key || Date.now() - tmAt < 25000) return; tmAt = Date.now();
   try {
-    const r = await nbApi('rest/v1/tcgmatch?select=d,at' + (tmTag ? '&at=gt.' + encodeURIComponent(tmTag) : '')); if (!r.ok) return; const [x] = await r.json(); if (!x?.d?.cards) return;
+    const r = await nbApi('rest/v1/tcgmatch?select=d,at' + (tmTag ? '&at=gt.' + encodeURIComponent(tmTag) : '')); if (!r.ok) return; const [x] = await r.json(); if (!x?.d?.cards) { tmNone = !tmTag; return; } tmNone = false;
     tm = x.d; tmTag = x.at; kvSet('tm', tm); softRender(); if (cur?.k === 'card' && !/^(mp|wmax)$/.test(document.activeElement?.id)) drawCard();
   } catch {}
 }
@@ -80,7 +80,7 @@ async function nbEnter(d) { // d: sesión nueva
   if (other && [...recs.values()].some(r => r.dirty)) { nbSay('Este equipo tiene cambios de otra cuenta sin enviar. Entra primero con esa cuenta.'); return; }
   if (other) { await nbWipe(); ls.set('snap', ''); } else if (!own) for (const r of [...recs.values()]) if (!r.dirty) store({ ...r, dirty: 1 }); // lo que ya había en el equipo pasa a la cuenta
   nbSave(d); ls.set('nbown', id); ls.set('nbmail', d.user.email); ls.set('nbout', ''); if (other) { location.reload(); return; }
-  key = 'nube'; nbSeq = null; tmTag = ''; tmAt = 0; wait = 0; problem = ''; nbInv = '';
+  key = 'nube'; tmNone = false; nbSeq = null; tmTag = ''; tmAt = 0; wait = 0; problem = ''; nbInv = '';
   close(); render(); toast('Entraste. Trayendo tus cartas'); await sync(); render(); if (online) toast('Todo sincronizado');
 }
 let nbBusy = false;

@@ -993,12 +993,13 @@ function compare(id, v) {
 }
 function tmNote(id, v) {
   if (isLiga(v) && isJa(id)) return ''; if (!isLiga(v)) v = '';
+  if (tmNone) return ''; // cuentas sin precios de TCGMatch
   const w = westOf(id), t = w && tm.cards[tmKey(w, v)]; if (!w) return '<p class="dim">TCGMatch no se puede consultar para esta carta.</p>';
   if (t && !t.none) return `<p class="dim">TCGMatch: revisado el ${new Date(t.at).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}. ${t.all?.n ? '' : 'No hay vendedores ahora. '}${v ? `Precio de la versión ${VAR[v]}.` : 'No separa normal, holo y reverse.'}</p>`;
   if (t) return '<p class="dim">No encontré esta carta en TCGMatch.</p>';
   if (!key) return '<p class="dim">Conecta la app en Ajustes para ver precios de TCGMatch.</p>';
   const used = [...recs.values()].some(r => !r.del && [...(r.lines || []), ...(r.out || []), ...(r.in || []), r.type === 'watch' || r.type === 'wish' ? r : {}].some(l => l.c && westOf(l.c) === w && (isLiga(l.v) ? l.v : '') === v));
-  return used ? '<p class="note">Buscando en TCGMatch. Suele tardar entre 1 y 3 minutos.</p>' : `<button data-a="watch" data-c="${esc(w)}" data-v="${v}">Buscar precio en TCGMatch</button>`;
+  return used ? `<p class="note">${NUBE ? 'El precio de TCGMatch llega solo en las próximas horas.' : 'Buscando en TCGMatch. Suele tardar entre 1 y 3 minutos.'}</p>` : `<button data-a="watch" data-c="${esc(w)}" data-v="${v}">Buscar precio en TCGMatch</button>`;
 }
 function wishBox(id) {
   const w = recs.get('wish:' + id), on = w && !w.del;
@@ -1155,7 +1156,7 @@ async function openScan(to) {
   many.st = 'live'; many.l = []; many.n++; $('#shot').hidden = true; scanBar();
   $('#sout').innerHTML = ''; say('Preparando el escáner. La primera vez descarga unos 4 MB.');
   if (!scan.w) {
-    scan.w = new Worker('escaner.js?v=55');
+    scan.w = new Worker('escaner.js?v=56');
     scan.w.onmessage = e => { scan.busy = false; if (e.data.error) { if (many.st === 'work') { many.st = 'live'; drawMany(); } say('No se pudo cargar el reconocedor. Revisa tu conexión y vuelve a abrir el escáner.'); } else if (e.data.ready) { scan.ready = true; if (scan.multi) drawMany(); else if (!scan.photo) say('Pon la carta dentro del marco.'); } else if (e.data.many) onMany(e.data); else if (scan.on && !scan.multi) e.data.top ? onScan(e.data.top, e.data.seal, e.data.staff, e.data.pre, e.data.first) : onShine(e.data); };
     scan.named = false; scan.w.onerror = () => { scan.busy = false; scan.w = null; if (many.st === 'work') many.st = 'live'; say('No se pudo iniciar el reconocedor en este equipo.'); };
   }
@@ -1385,7 +1386,7 @@ const ACT = {
   tap: (e, b) => { if (+e.d > 0) fly(b, e.c); tap(e.c, e.st, +e.d); if (+e.d > 0) pop(e.c); if (sug.on) showSug(true); if (cur?.k === 'card') drawCard(); else if (cur?.k === 'goal') drawGoal(); },
   card: cardFrom,
   clang: e => { const id = cur.c; if (e.v === 'ja') { if (!isJa(id)) openCard(jaOf.get(id)[0]); } else if (isJa(id)) openCard(byId.get(id).tw, '', e.v); else { cur.g = e.v; drawCard(); } },
-  watch: e => { put({ id: 'watch:' + tmKey(e.c, e.v), type: 'watch', c: e.c, v: e.v || '' }); tmAt = 0; toast('Buscando en TCGMatch'); drawCard(); },
+  watch: e => { put({ id: 'watch:' + tmKey(e.c, e.v), type: 'watch', c: e.c, v: e.v || '' }); tmAt = 0; toast(NUBE ? 'Pedido. Llega en las próximas horas' : 'Buscando en TCGMatch'); drawCard(); },
   savemp: () => {
     const g = isJa(cur.c) ? 'ja' : cur.g, id = mpId(cur.c, cur.v, g), x = $('#mp').value, old = recs.get(id);
     if (x === '' || !(+x >= 0)) { if (old && !old.del) put({ ...old, del: 1 }, 'Vuelves al precio de mercado'); } else put({ id, type: 'mp', val: +x, cur: conf().cur }, 'Tu precio quedó guardado');
